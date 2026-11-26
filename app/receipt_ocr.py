@@ -219,9 +219,9 @@ def extract_receipt_with_gemini(
         },
     }
 
-    candidate_models = [model or "gemini-3.8-flash"]
-    if candidate_models[0] != "gemini-3.8-flash":
-        candidate_models.append("gemini-3.8-flash")
+    candidate_models = [model or "gemini-3.5-flash-lite"]
+    if candidate_models[0] != "gemini-3.5-flash-lite":
+        candidate_models.append("gemini-3.5-flash-lite")
 
     parsed = None
     used_model = candidate_models[0]
@@ -237,7 +237,7 @@ def extract_receipt_with_gemini(
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=60) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             text_out = (
                 body.get("candidates", [{}])[0]
