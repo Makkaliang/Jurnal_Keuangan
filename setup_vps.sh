@@ -32,6 +32,7 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=$APP_DIR
+Environment=PYTHONUNBUFFERED=1
 ExecStart=$APP_DIR/venv/bin/python $APP_DIR/run_dashboard.py
 Restart=always
 RestartSec=5
@@ -48,6 +49,7 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=$APP_DIR
+Environment=PYTHONUNBUFFERED=1
 ExecStart=$APP_DIR/venv/bin/python $APP_DIR/run_bot.py
 Restart=always
 RestartSec=5

@@ -219,30 +219,53 @@ def extract_receipt_with_gemini(
         },
     }
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-        method="POST",
-    )
+    candidate_models = [model or "gemini-3.8-flash"]
+    if candidate_models[0] != "gemini-3.8-flash":
+        candidate_models.append("gemini-3.8-flash")
 
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        text_out = (
-            body.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("text", "")
+    parsed = None
+    used_model = candidate_models[0]
+    for candidate_model in candidate_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
         )
-        parsed = _extract_json_object(text_out)
-        if not parsed:
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            text_out = (
+                body.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+            )
+            parsed = _extract_json_object(text_out)
+            used_model = candidate_model
+            if parsed:
+                break
+            print(f"[OCR WARN] Gemini ({candidate_model}) returned unparseable JSON.", flush=True)
             return fallback
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError):
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace").replace("\n", " ")[:240]
+            except Exception:
+                pass
+            print(f"[OCR WARN] Gemini ({candidate_model}) HTTP {exc.code}: {err_body}", flush=True)
+            if exc.code == 404 and candidate_model != candidate_models[-1]:
+                continue
+            return fallback
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
+            print(f"[OCR WARN] Gemini ({candidate_model}) {type(exc).__name__}: {exc}", flush=True)
+            return fallback
+
+    if not parsed:
         return fallback
 
     raw_amount = parsed.get("amount_idr", 0)

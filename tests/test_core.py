@@ -5,8 +5,10 @@ import tempfile
 import unittest
 
 from app.auth import AuthManager
+from app.config import load_config
 from app.db import FinanceDB
 from app.receipt_ocr import parse_caption_expense, parse_indonesian_amount
+from app.telegram_bot import TelegramReceiptBot
 
 
 class KasRetroCoreTests(unittest.TestCase):
@@ -72,6 +74,19 @@ class KasRetroCoreTests(unittest.TestCase):
         ok_valid, _, token = auth.login("849201", "10.0.0.6")
         self.assertTrue(ok_valid)
         self.assertTrue(auth.is_authenticated(f"kas_retro_session={token}"))
+
+    def test_bot_keyboard_hides_confirm_when_confirmed(self) -> None:
+        cfg = load_config(self.root)
+        bot = TelegramReceiptBot(cfg, self.db)
+        review_kb = bot._expense_keyboard({"id": 1, "status": "needs_review"})
+        review_callbacks = [btn["callback_data"] for row in review_kb["inline_keyboard"] for btn in row]
+        self.assertIn("confirm:1", review_callbacks)
+        self.assertIn("editmerch:1", review_callbacks)
+
+        confirmed_kb = bot._expense_keyboard({"id": 1, "status": "confirmed"})
+        confirmed_callbacks = [btn["callback_data"] for row in confirmed_kb["inline_keyboard"] for btn in row]
+        self.assertNotIn("confirm:1", confirmed_callbacks)
+        self.assertIn("editmerch:1", confirmed_callbacks)
 
 
 if __name__ == "__main__":

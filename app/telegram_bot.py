@@ -114,16 +114,31 @@ class TelegramReceiptBot:
 
     def _expense_keyboard(self, expense: dict[str, Any]) -> dict[str, Any]:
         eid = expense["id"]
-        rows = [
-            [
-                {"text": "Konfirmasi", "callback_data": f"confirm:{eid}"},
-                {"text": "Ganti Kategori", "callback_data": f"catmenu:{eid}"},
-            ],
-            [
-                {"text": "Ubah Nominal", "callback_data": f"editamt:{eid}"},
-                {"text": "Hapus", "callback_data": f"del:{eid}"},
-            ],
-        ]
+        if expense.get("status") == "needs_review":
+            rows = [
+                [
+                    {"text": "Konfirmasi", "callback_data": f"confirm:{eid}"},
+                    {"text": "Ganti Kategori", "callback_data": f"catmenu:{eid}"},
+                ],
+                [
+                    {"text": "Ubah Nominal", "callback_data": f"editamt:{eid}"},
+                    {"text": "Ubah Merchant", "callback_data": f"editmerch:{eid}"},
+                ],
+                [
+                    {"text": "Hapus", "callback_data": f"del:{eid}"},
+                ],
+            ]
+        else:
+            rows = [
+                [
+                    {"text": "Ganti Kategori", "callback_data": f"catmenu:{eid}"},
+                    {"text": "Ubah Nominal", "callback_data": f"editamt:{eid}"},
+                ],
+                [
+                    {"text": "Ubah Merchant", "callback_data": f"editmerch:{eid}"},
+                    {"text": "Hapus", "callback_data": f"del:{eid}"},
+                ],
+            ]
         return {"inline_keyboard": rows}
 
     def _format_expense_reply(self, expense: dict[str, Any], engine_label: str = "") -> str:
@@ -173,7 +188,17 @@ class TelegramReceiptBot:
         }
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
-        self._tg_call("editMessageText", payload)
+        try:
+            self._tg_call("editMessageText", payload)
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            if exc.code == 400 and "message is not modified" in err_body.lower():
+                return
+            print(f"[BOT WARN] editMessageText HTTP {exc.code}: {err_body[:200]}", flush=True)
 
     def _handle_command(self, chat_id: int, message_id: int, text: str) -> None:
         cmd, _, arg = text.strip().partition(" ")
@@ -340,71 +365,87 @@ class TelegramReceiptBot:
         parts = data.split(":")
         action = parts[0] if parts else ""
 
-        if action == "confirm" and len(parts) == 2 and parts[1].isdigit():
-            eid = int(parts[1])
-            updated = self.db.update_expense(eid, {"status": "confirmed"})
-            if updated:
-                self._edit_message(
-                    chat_id,
-                    message_id,
-                    self._format_expense_reply(updated),
-                    reply_markup=self._expense_keyboard(updated),
-                )
-                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Status dikonfirmasi."})
-            else:
-                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Catatan tidak ditemukan."})
-            return
+        try:
+            if action == "confirm" and len(parts) == 2 and parts[1].isdigit():
+                eid = int(parts[1])
+                updated = self.db.update_expense(eid, {"status": "confirmed"})
+                if updated:
+                    self._edit_message(
+                        chat_id,
+                        message_id,
+                        self._format_expense_reply(updated),
+                        reply_markup=self._expense_keyboard(updated),
+                    )
+                    self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Terkonfirmasi dan tersimpan di dashboard."})
+                else:
+                    self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Catatan tidak ditemukan."})
+                return
 
-        if action == "catmenu" and len(parts) == 2 and parts[1].isdigit():
-            eid = int(parts[1])
-            cats = self.db.list_categories()
-            keyboard = []
-            row = []
-            for c in cats:
-                row.append({"text": c["name"], "callback_data": f"setcat:{eid}:{c['slug']}"})
-                if len(row) == 2:
+            if action == "catmenu" and len(parts) == 2 and parts[1].isdigit():
+                eid = int(parts[1])
+                cats = self.db.list_categories()
+                keyboard = []
+                row = []
+                for c in cats:
+                    row.append({"text": c["name"], "callback_data": f"setcat:{eid}:{c['slug']}"})
+                    if len(row) == 2:
+                        keyboard.append(row)
+                        row = []
+                if row:
                     keyboard.append(row)
-                    row = []
-            if row:
-                keyboard.append(row)
-            self._tg_call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": keyboard}})
+                self._tg_call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": keyboard}})
+                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id})
+                return
+
+            if action == "setcat" and len(parts) == 3 and parts[1].isdigit():
+                eid = int(parts[1])
+                slug = parts[2]
+                updated = self.db.update_expense(eid, {"category_slug": slug, "status": "confirmed"})
+                if updated:
+                    self._edit_message(
+                        chat_id,
+                        message_id,
+                        self._format_expense_reply(updated),
+                        reply_markup=self._expense_keyboard(updated),
+                    )
+                    self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": f"Kategori diubah ke {updated['category_name']}."})
+                else:
+                    self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Catatan tidak ditemukan."})
+                return
+
+            if action == "editamt" and len(parts) == 2 and parts[1].isdigit():
+                eid = int(parts[1])
+                self.db.set_bot_edit_state(chat_id, eid, "amount_idr")
+                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id})
+                self._send_message(chat_id, f"Kirim nominal baru (Rupiah) untuk catatan #{eid}, contoh: 52500 atau 52.5k", reply_to=message_id)
+                return
+
+            if action == "editmerch" and len(parts) == 2 and parts[1].isdigit():
+                eid = int(parts[1])
+                self.db.set_bot_edit_state(chat_id, eid, "merchant")
+                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id})
+                self._send_message(chat_id, f"Kirim nama merchant baru untuk catatan #{eid}, contoh: SPBU Pertamina Cimahi", reply_to=message_id)
+                return
+
+            if action == "del" and len(parts) == 2 and parts[1].isdigit():
+                eid = int(parts[1])
+                rel = self.db.delete_expense(eid)
+                if rel is not None:
+                    if rel:
+                        self._remove_receipt_file(rel)
+                    self._edit_message(chat_id, message_id, f"Catatan #{eid} telah dihapus.")
+                    self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Dihapus."})
+                else:
+                    self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Sudah terhapus."})
+                return
+
             self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id})
-            return
-
-        if action == "setcat" and len(parts) == 3 and parts[1].isdigit():
-            eid = int(parts[1])
-            slug = parts[2]
-            updated = self.db.update_expense(eid, {"category_slug": slug, "status": "confirmed"})
-            if updated:
-                self._edit_message(
-                    chat_id,
-                    message_id,
-                    self._format_expense_reply(updated),
-                    reply_markup=self._expense_keyboard(updated),
-                )
-                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": f"Kategori diubah ke {updated['category_name']}."})
-            return
-
-        if action == "editamt" and len(parts) == 2 and parts[1].isdigit():
-            eid = int(parts[1])
-            self.db.set_bot_edit_state(chat_id, eid, "amount_idr")
-            self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id})
-            self._send_message(chat_id, f"Kirim nominal baru (Rupiah) untuk catatan #{eid}, contoh: 52500 atau 52.5k", reply_to=message_id)
-            return
-
-        if action == "del" and len(parts) == 2 and parts[1].isdigit():
-            eid = int(parts[1])
-            rel = self.db.delete_expense(eid)
-            if rel is not None:
-                if rel:
-                    self._remove_receipt_file(rel)
-                self._edit_message(chat_id, message_id, f"Catatan #{eid} telah dihapus.")
-                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Dihapus."})
-            else:
-                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Sudah terhapus."})
-            return
-
-        self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id})
+        except Exception as exc:
+            print(f"[BOT ERROR] callback {action}: {exc}", flush=True)
+            try:
+                self._tg_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Gagal memproses tombol, coba lagi."})
+            except Exception:
+                pass
 
     def process_update(self, update: dict[str, Any]) -> None:
         if "callback_query" in update:
@@ -453,13 +494,26 @@ class TelegramReceiptBot:
             self._handle_command(chat_id, message_id, text)
             return
 
-        # Complete pending nominal edit requested from inline keyboard.
+        # Complete pending nominal or merchant edit requested from inline keyboard.
         pending = self.db.get_bot_edit_state(chat_id)
         if pending and pending["field"] == "amount_idr":
             new_amt = parse_indonesian_amount(text)
             if new_amt > 0:
                 self.db.clear_bot_edit_state(chat_id)
                 updated = self.db.update_expense(pending["expense_id"], {"amount_idr": new_amt, "status": "confirmed"})
+                if updated:
+                    self._send_message(
+                        chat_id,
+                        self._format_expense_reply(updated),
+                        reply_to=message_id,
+                        reply_markup=self._expense_keyboard(updated),
+                    )
+                    return
+        elif pending and pending["field"] == "merchant":
+            new_merch = text.strip()[:120]
+            if new_merch:
+                self.db.clear_bot_edit_state(chat_id)
+                updated = self.db.update_expense(pending["expense_id"], {"merchant": new_merch, "status": "confirmed"})
                 if updated:
                     self._send_message(
                         chat_id,
@@ -506,7 +560,7 @@ class TelegramReceiptBot:
         if not self.config.telegram_bot_token:
             raise RuntimeError("TELEGRAM_BOT_TOKEN belum diisi di .env.")
         backoff = 2
-        print("[BOT] KAS RETRO Telegram polling aktif.")
+        print("[BOT] KAS RETRO Telegram polling aktif.", flush=True)
         while not self._stop:
             try:
                 res = self._tg_call(
@@ -519,16 +573,18 @@ class TelegramReceiptBot:
                     uid = int(upd["update_id"])
                     try:
                         self.process_update(upd)
+                    except Exception as exc:
+                        print(f"[BOT ERROR] update {uid}: {exc}", flush=True)
                     finally:
                         self._save_offset(uid + 1)
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 if self._stop:
                     break
-                print(f"[BOT WARN] Koneksi polling tertunda ({exc}); mencoba lagi dalam {backoff}d.")
+                print(f"[BOT WARN] Koneksi polling tertunda ({exc}); mencoba lagi dalam {backoff}d.", flush=True)
                 time.sleep(backoff)
                 backoff = min(30, backoff * 2)
             except Exception as exc:
                 if self._stop:
                     break
-                print(f"[BOT ERROR] {exc}")
+                print(f"[BOT ERROR] {exc}", flush=True)
                 time.sleep(5)
