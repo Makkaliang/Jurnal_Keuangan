@@ -1,0 +1,3 @@
+# Inti aplikasi memakai Python 3 standard library saja (tanpa dependensi eksternal wajib).
+# Pillow bersifat opsional jika nanti ingin menambah pemrosesan gambar lokal.
+Pillow>=10.2.0

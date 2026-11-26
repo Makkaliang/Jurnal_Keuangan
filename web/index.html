@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KAS RETRO | Buku Kas Pribadi &amp; Rekap Struk Telegram</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@600;700&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Loncat ke buku kas</a>
+
+  <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title" hidden>
+    <div class="auth-card">
+      <div class="auth-brand-row">
+        <span class="wordmark">KAS RETRO</span>
+        <span class="edition-tag">BUKU KAS PRIBADI</span>
+      </div>
+      <h1 id="auth-title" class="auth-heading">Akses Buku Kas</h1>
+      <p id="auth-subtitle" class="auth-subtitle">Masukkan PIN akses VPS untuk membuka catatan pengeluaran dan arsip foto struk Telegram.</p>
+
+      <div id="pin-unset-banner" class="alert-box alert-warn" role="alert" hidden>
+        <strong>PIN belum diatur di VPS.</strong>
+        <span>Isi variabel <code>DASHBOARD_PIN</code> minimal 6 karakter di file <code>.env</code> server lalu restart layanan web.</span>
+      </div>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="pin-input">PIN Dashboard</label>
+          <span id="pin-hint" class="field-hint">Minimal 6 karakter sesuai konfigurasi .env di VPS.</span>
+          <input
+            id="pin-input"
+            name="pin"
+            type="password"
+            inputmode="numeric"
+            autocomplete="current-password"
+            minlength="6"
+            required
+            aria-describedby="pin-hint"
+            data-error="pin-error"
+          >
+          <div id="pin-error" class="error-msg" role="alert">
+            <span class="error-tag">Kesalahan:</span> <span id="pin-error-text">Masukkan PIN minimal 6 karakter.</span>
+          </div>
+        </div>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-full">Buka Buku Kas</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="brand-block">
+          <a href="#view-ledger" class="wordmark-link" data-nav-view="ledger">
+            <span class="wordmark">KAS RETRO</span>
+            <span class="edition-tag">EDISI VPS · WIB</span>
+          </a>
+        </div>
+
+        <nav class="top-nav" aria-label="Navigasi utama">
+          <button type="button" class="nav-tab" data-view="ledger" aria-current="page">Buku Kas</button>
+          <button type="button" class="nav-tab" data-view="receipts">Arsip Struk</button>
+          <button type="button" class="nav-tab" data-view="trends">Ringkasan</button>
+          <button type="button" class="nav-tab" data-view="settings">Pengaturan</button>
+        </nav>
+
+        <div class="masthead-actions">
+          <div class="month-stepper" role="group" aria-label="Pilih bulan laporan">
+            <button type="button" id="month-prev" class="btn btn-icon" aria-label="Bulan sebelumnya">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M10 3L5 8L10 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+              </svg>
+            </button>
+            <span id="month-label" class="month-label">Nov 2026</span>
+            <button type="button" id="month-next" class="btn btn-icon" aria-label="Bulan berikutnya">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 3L11 8L6 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+              </svg>
+            </button>
+          </div>
+
+          <button type="button" id="theme-toggle-btn" class="btn btn-secondary theme-toggle">
+            <span class="theme-opt theme-opt-dark">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M12.5 9.8A5.2 5.2 0 0 1 6.2 3.5a5.2 5.2 0 1 0 6.3 6.3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="miter"/>
+              </svg>
+              <span class="theme-btn-text">Mode CRT</span>
+            </span>
+            <span class="theme-opt theme-opt-light">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="5" y="5" width="6" height="6" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
+              </svg>
+              <span class="theme-btn-text">Mode Kertas</span>
+            </span>
+          </button>
+
+          <button type="button" id="open-add-expense-btn" class="btn btn-primary">+ Catat</button>
+          <button type="button" id="logout-btn" class="btn btn-ghost">Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-content" tabindex="-1">
+      <!-- View 1: Buku Kas -->
+      <section id="view-ledger" class="view-section" aria-labelledby="ledger-page-title">
+        <div class="hero-band">
+          <article class="ledger-slip-card">
+            <div class="slip-header">
+              <div>
+                <p class="slip-kicker">REKAP PENGELUARAN BULAN</p>
+                <h1 id="ledger-page-title" class="slip-title">Buku Kas Bulan Ini</h1>
+              </div>
+              <span id="slip-tx-count" class="stamp-tag">0 CATATAN</span>
+            </div>
+
+            <div class="slip-figure-row">
+              <p id="hero-total-idr" class="hero-amount">Rp 0</p>
+              <p id="hero-prev-compare" class="hero-compare">Belum ada data pembanding dari bulan sebelumnya.</p>
+            </div>
+
+            <div class="budget-meter-block">
+              <div class="budget-meter-labels">
+                <span id="budget-used-label">Anggaran bulanan belum diatur</span>
+                <span id="budget-remaining-label" class="mono-num">-</span>
+              </div>
+              <div
+                id="budget-progressbar"
+                class="budget-bar"
+                role="progressbar"
+                aria-label="Pemakaian anggaran bulanan"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div id="budget-bar-fill" class="budget-bar-fill"></div>
+              </div>
+              <p id="daily-allowance-text" class="daily-allowance">Atur batas anggaran bulanan di menu Pengaturan untuk melihat kuota harian.</p>
+            </div>
+
+            <div class="slip-actions">
+              <button type="button" id="hero-upload-btn" class="btn btn-secondary">Upload Foto Struk</button>
+              <button type="button" id="hero-review-btn" class="btn btn-ghost" hidden>Cek 0 Struk Perlu Tinjau</button>
+            </div>
+          </article>
+
+          <aside class="category-focus-card" aria-labelledby="cat-focus-title">
+            <div class="card-rule-header">
+              <h2 id="cat-focus-title" class="section-heading">Pos Pengeluaran Terbesar</h2>
+              <span class="mono-num meta-note">Proporsi Real</span>
+            </div>
+            <div id="top-categories-list" class="top-categories-list"></div>
+          </aside>
+        </div>
+
+        <section class="ledger-panel" aria-labelledby="ledger-section-title">
+          <div class="panel-toolbar">
+            <div class="panel-heading-group">
+              <h2 id="ledger-section-title" class="section-heading">Daftar Catatan Kas</h2>
+              <span id="ledger-active-count" class="meta-note mono-num">0 baris</span>
+            </div>
+            <div class="panel-action-group">
+              <button type="button" id="export-csv-btn" class="btn btn-secondary">Ekspor CSV</button>
+              <button type="button" id="refresh-data-btn" class="btn btn-ghost">Muat Ulang</button>
+            </div>
+          </div>
+
+          <form id="filter-form" class="filter-grid" novalidate>
+            <div class="field">
+              <label for="filter-search">Cari merchant atau catatan</label>
+              <input id="filter-search" type="search" placeholder="Contoh: indomaret, kopi">
+            </div>
+            <div class="field">
+              <label for="filter-category">Kategori</label>
+              <select id="filter-category">
+                <option value="">Semua kategori</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-source">Sumber</label>
+              <select id="filter-source">
+                <option value="">Semua sumber</option>
+                <option value="telegram">Telegram</option>
+                <option value="manual">Input Web</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-status">Status</label>
+              <select id="filter-status">
+                <option value="">Semua status</option>
+                <option value="confirmed">Terkonfirmasi</option>
+                <option value="needs_review">Perlu Cek</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-sort">Urutkan</label>
+              <select id="filter-sort">
+                <option value="newest">Terbaru</option>
+                <option value="oldest">Terlama</option>
+                <option value="highest">Nominal tertinggi</option>
+                <option value="lowest">Nominal terendah</option>
+              </select>
+            </div>
+            <div class="filter-reset-wrap">
+              <button type="button" id="filter-reset-btn" class="btn btn-ghost">Reset Filter</button>
+            </div>
+          </form>
+
+          <!-- Explicit Loading / Error / Empty states (R-27) -->
+          <div id="ledger-loading" class="state-box" role="status" hidden>
+            <p class="state-title">Memuat catatan buku kas...</p>
+            <div class="skeleton-stack" aria-hidden="true">
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+            </div>
+          </div>
+
+          <div id="ledger-error" class="state-box state-error" role="alert" hidden>
+            <p class="state-title">Gagal memuat catatan pengeluaran.</p>
+            <p id="ledger-error-detail" class="state-desc">Periksa koneksi server VPS lalu coba muat ulang.</p>
+            <button type="button" id="ledger-retry-btn" class="btn btn-primary">Coba Lagi</button>
+          </div>
+
+          <div id="ledger-empty" class="state-box" hidden>
+            <p id="ledger-empty-title" class="state-title">Belum ada pengeluaran tercatat pada bulan ini.</p>
+            <p id="ledger-empty-desc" class="state-desc">Kirim foto struk ke bot Telegram Anda atau catat langsung lewat tombol di bawah.</p>
+            <div class="state-actions">
+              <button type="button" id="empty-upload-btn" class="btn btn-primary">Upload Foto Struk</button>
+              <button type="button" id="empty-manual-btn" class="btn btn-secondary">Catat Manual</button>
+              <button type="button" id="empty-reset-filter-btn" class="btn btn-secondary" hidden>Reset Filter</button>
+            </div>
+          </div>
+
+          <div id="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="ledger-caption" class="table-wrapper" hidden>
+            <table id="ledger-table">
+              <caption id="ledger-caption" class="visually-hidden">Daftar transaksi pengeluaran bulan terpilih</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Waktu (WIB)</th>
+                  <th scope="col">Merchant &amp; Catatan</th>
+                  <th scope="col">Kategori</th>
+                  <th scope="col">Metode</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="col-num">Nominal (IDR)</th>
+                  <th scope="col" class="col-actions">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- View 2: Arsip Struk -->
+      <section id="view-receipts" class="view-section" aria-labelledby="receipts-page-title" hidden>
+        <div class="section-banner">
+          <div>
+            <h1 id="receipts-page-title" class="section-page-title">Arsip Foto Struk</h1>
+            <p class="section-subtitle">Bukti foto transaksi yang dikirim lewat Telegram atau diunggah langsung di web.</p>
+          </div>
+          <button type="button" id="receipts-upload-btn" class="btn btn-primary">+ Upload Foto Struk</button>
+        </div>
+
+        <div id="receipts-empty" class="state-box" hidden>
+          <p class="state-title">Belum ada foto struk pada bulan ini.</p>
+          <p class="state-desc">Kirim foto struk belanja ke bot Telegram Anda agar otomatis tersimpan di arsip ini.</p>
+          <button type="button" id="receipts-empty-upload-btn" class="btn btn-primary">Upload Foto Struk</button>
+        </div>
+
+        <div id="receipts-grid" class="receipts-grid"></div>
+      </section>
+
+      <!-- View 3: Ringkasan & Tren -->
+      <section id="view-trends" class="view-section" aria-labelledby="trends-page-title" hidden>
+        <div class="section-banner">
+          <div>
+            <h1 id="trends-page-title" class="section-page-title">Ringkasan &amp; Tren Pengeluaran</h1>
+            <p class="section-subtitle">Data agregat langsung dari database SQLite untuk mengevaluasi ritme pengeluaran.</p>
+          </div>
+        </div>
+
+        <div class="trends-grid">
+          <article class="chart-card">
+            <div class="card-rule-header">
+              <h2 class="section-heading">Pengeluaran harian bulan ini</h2>
+              <span id="daily-chart-total" class="mono-num meta-note">Rp 0</span>
+            </div>
+            <div id="daily-chart-host" class="chart-host"></div>
+            <p id="daily-chart-readout" class="chart-readout mono-num">Pilih batang tanggal untuk melihat total pengeluaran hari tersebut.</p>
+          </article>
+
+          <article class="chart-card">
+            <div class="card-rule-header">
+              <h2 class="section-heading">Tren pengeluaran 6 bulan terakhir</h2>
+              <span class="mono-num meta-note">Total / Bulan</span>
+            </div>
+            <div id="monthly-chart-host" class="chart-host"></div>
+            <p id="monthly-chart-readout" class="chart-readout mono-num">Pilih batang bulan untuk melihat rincian nominal.</p>
+          </article>
+        </div>
+
+        <article class="ledger-panel">
+          <div class="card-rule-header">
+            <h2 class="section-heading">Anggaran per kategori vs realisasi bulan ini</h2>
+            <span class="mono-num meta-note">Basis Data Nyata</span>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="cat-budget-caption" class="table-wrapper table-wrapper-compact">
+            <table id="cat-budget-table">
+              <caption id="cat-budget-caption" class="visually-hidden">Perbandingan anggaran dan realisasi pengeluaran per kategori</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Kategori</th>
+                  <th scope="col" class="col-num">Transaksi</th>
+                  <th scope="col" class="col-num">Terpakai</th>
+                  <th scope="col" class="col-num">Anggaran</th>
+                  <th scope="col" class="col-num">Sisa</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody id="cat-budget-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- View 4: Pengaturan & Bot -->
+      <section id="view-settings" class="view-section" aria-labelledby="settings-page-title" hidden>
+        <div class="section-banner">
+          <div>
+            <h1 id="settings-page-title" class="section-page-title">Pengaturan, Anggaran &amp; Status Bot</h1>
+            <p class="section-subtitle">Kelola batas pengeluaran, kategori, tampilan retro, serta pantau koneksi Telegram dan Gemini OCR di VPS.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <article class="settings-card">
+            <h2 class="section-heading">Anggaran Bulanan &amp; Kategori</h2>
+            <form id="budget-settings-form" class="stack-form" novalidate>
+              <div class="field">
+                <label for="setting-monthly-budget">Batas Anggaran Bulanan (IDR)</label>
+                <span id="budget-hint" class="field-hint">Isi 0 jika tidak ingin memakai batas anggaran bulanan.</span>
+                <input
+                  id="setting-monthly-budget"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  required
+                  aria-describedby="budget-hint"
+                  data-error="budget-error"
+                >
+                <div id="budget-error" class="error-msg" role="alert">
+                  <span class="error-tag">Kesalahan:</span> Anggaran harus berupa angka 0 atau lebih.
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">Simpan Anggaran Bulanan</button>
+            </form>
+
+            <hr class="dashed-rule">
+
+            <h3 class="subsection-heading">Batas Anggaran per Kategori</h3>
+            <div id="category-budget-list" class="category-budget-list"></div>
+
+            <form id="add-category-form" class="inline-add-form" novalidate>
+              <div class="field">
+                <label for="new-cat-name">Tambah Kategori Baru</label>
+                <span id="new-cat-hint" class="field-hint">Contoh: Kopi, Cicilan, Investasi.</span>
+                <input
+                  id="new-cat-name"
+                  type="text"
+                  minlength="2"
+                  maxlength="40"
+                  required
+                  aria-describedby="new-cat-hint"
+                  data-error="new-cat-error"
+                >
+                <div id="new-cat-error" class="error-msg" role="alert">
+                  <span class="error-tag">Kesalahan:</span> Nama kategori minimal 2 huruf.
+                </div>
+              </div>
+              <div class="field">
+                <label for="new-cat-budget">Anggaran (IDR)</label>
+                <input id="new-cat-budget" type="number" min="0" step="1000" value="0">
+              </div>
+              <button type="submit" class="btn btn-secondary">Tambah Kategori</button>
+            </form>
+          </article>
+
+          <article class="settings-card">
+            <h2 class="section-heading">Tampilan Retro &amp; Kepadatan Tabel</h2>
+            <fieldset class="radio-fieldset">
+              <legend>Tema Warna Dashboard</legend>
+              <label class="radio-option">
+                <input type="radio" name="theme-mode" value="system">
+                <span id="theme-system-label">Ikuti sistem perangkat</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="theme-mode" value="light">
+                <span>Kertas Buku Kas 1980 (Terang)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="theme-mode" value="dark">
+                <span>Monitor CRT Amber (Gelap)</span>
+              </label>
+            </fieldset>
+
+            <fieldset class="radio-fieldset">
+              <legend>Kepadatan Baris Tabel</legend>
+              <label class="radio-option">
+                <input type="radio" name="table-density" value="comfortable">
+                <span>Nyaman (spasi lebih lega)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="table-density" value="compact">
+                <span>Ringkas (muat lebih banyak baris)</span>
+              </label>
+            </fieldset>
+
+            <hr class="dashed-rule">
+
+            <h2 class="section-heading">Status Server &amp; Bot Telegram</h2>
+            <dl id="bot-status-list" class="status-dl">
+              <div class="status-row">
+                <dt>Bot Telegram</dt>
+                <dd id="status-telegram">Memeriksa...</dd>
+              </div>
+              <div class="status-row">
+                <dt>Gemini Vision OCR</dt>
+                <dd id="status-gemini">Memeriksa...</dd>
+              </div>
+              <div class="status-row">
+                <dt>Zona Waktu Server</dt>
+                <dd id="status-tz">-</dd>
+              </div>
+              <div class="status-row">
+                <dt>Total Catatan / Struk</dt>
+                <dd id="status-counts" class="mono-num">0 / 0</dd>
+              </div>
+              <div class="status-row">
+                <dt>Ukuran Database SQLite</dt>
+                <dd id="status-db-size" class="mono-num">0 KB</dd>
+              </div>
+            </dl>
+
+            <h3 class="subsection-heading">Perintah Cepat di Telegram</h3>
+            <ul class="command-list">
+              <li><code>Kirim Foto Struk</code> : Baca otomatis via Gemini Vision (tambah caption mis. <code>#makan qris</code>).</li>
+              <li><code>35k kopi susu qris</code> : Catat pengeluaran teks cepat tanpa foto.</li>
+              <li><code>/hari</code> &amp; <code>/bulan</code> : Cek rekap hari ini atau bulan berjalan langsung di chat.</li>
+              <li><code>/cari kata</code> &amp; <code>/batal</code> : Cari transaksi atau hapus input terakhir.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <nav class="mobile-dock" aria-label="Navigasi seluler">
+      <button type="button" class="dock-btn" data-view="ledger" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="13" height="13" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M5.5 6.5H12.5M5.5 9.5H12.5M5.5 12.5H9.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
+        </svg>
+        <span>Buku Kas</span>
+      </button>
+      <button type="button" class="dock-btn" data-view="receipts">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M4 2.5H14V15.5L11.5 14L9 15.5L6.5 14L4 15.5V2.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="miter"/>
+          <path d="M6.5 6.5H11.5M6.5 9.5H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
+        </svg>
+        <span>Struk</span>
+      </button>
+      <button type="button" class="dock-btn" data-view="trends">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M2.5 14.5H15.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
+          <rect x="4" y="9" width="2.5" height="5.5" stroke="currentColor" stroke-width="1.6"/>
+          <rect x="7.8" y="5.5" width="2.5" height="9" stroke="currentColor" stroke-width="1.6"/>
+          <rect x="11.6" y="3.5" width="2.5" height="11" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+        <span>Tren</span>
+      </button>
+      <button type="button" class="dock-btn" data-view="settings">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="3" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M9 2V4M9 14V16M2 9H4M14 9H16M4.1 4.1L5.5 5.5M12.5 12.5L13.9 13.9M13.9 4.1L12.5 5.5M5.5 12.5L4.1 13.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
+        </svg>
+        <span>Atur</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal 1: Add / Edit Expense -->
+  <dialog id="expense-dialog" class="retro-dialog" closedby="any" aria-labelledby="expense-dialog-title">
+    <div class="dialog-header">
+      <h2 id="expense-dialog-title" class="section-heading">Catat Pengeluaran</h2>
+      <button type="button" class="btn btn-icon dialog-close" data-close-dialog="expense-dialog" aria-label="Tutup dialog catat pengeluaran">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+        </svg>
+      </button>
+    </div>
+    <form id="expense-form" class="dialog-body stack-form" novalidate>
+      <input type="hidden" id="exp-id" value="">
+
+      <div class="field-pair">
+        <div class="field">
+          <label for="exp-merchant">Merchant atau Keperluan</label>
+          <span id="exp-merchant-hint" class="field-hint">Nama toko, warung, atau keperluan singkat.</span>
+          <input
+            id="exp-merchant"
+            type="text"
+            minlength="2"
+            maxlength="120"
+            required
+            aria-describedby="exp-merchant-hint"
+            data-error="exp-merchant-error"
+          >
+          <div id="exp-merchant-error" class="error-msg" role="alert">
+            <span class="error-tag">Kesalahan:</span> Isi nama merchant minimal 2 karakter.
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="exp-amount">Nominal (IDR)</label>
+          <span id="exp-amount-hint" class="field-hint">Masukkan angka bulat tanpa titik, misal 45000.</span>
+          <input
+            id="exp-amount"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            step="1"
+            required
+            aria-describedby="exp-amount-hint"
+            data-error="exp-amount-error"
+          >
+          <div id="exp-amount-error" class="error-msg" role="alert">
+            <span class="error-tag">Kesalahan:</span> Nominal harus lebih besar dari Rp 0.
+          </div>
+        </div>
+      </div>
+
+      <div class="field-pair">
+        <div class="field">
+          <label for="exp-category">Kategori</label>
+          <select id="exp-category" required></select>
+        </div>
+
+        <div class="field">
+          <label for="exp-payment">Metode Pembayaran</label>
+          <select id="exp-payment" required>
+            <option value="QRIS">QRIS</option>
+            <option value="Tunai">Tunai</option>
+            <option value="Transfer">Transfer</option>
+            <option value="Debit">Debit</option>
+            <option value="Kredit">Kredit</option>
+            <option value="E-Wallet">E-Wallet</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-pair">
+        <div class="field">
+          <label for="exp-datetime">Tanggal &amp; Jam (WIB)</label>
+          <input id="exp-datetime" type="datetime-local" required data-error="exp-datetime-error">
+          <div id="exp-datetime-error" class="error-msg" role="alert">
+            <span class="error-tag">Kesalahan:</span> Pilih tanggal dan jam transaksi.
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="exp-status">Status Verifikasi</label>
+          <select id="exp-status" required>
+            <option value="confirmed">Terkonfirmasi</option>
+            <option value="needs_review">Perlu Cek</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="exp-notes">Catatan Tambahan</label>
+        <textarea id="exp-notes" rows="2" maxlength="400"></textarea>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="expense-dialog">Batal</button>
+        <button id="exp-submit-btn" type="submit" class="btn btn-primary">Simpan Catatan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 2: Upload Receipt Photo from Web -->
+  <dialog id="upload-dialog" class="retro-dialog" closedby="any" aria-labelledby="upload-dialog-title">
+    <div class="dialog-header">
+      <h2 id="upload-dialog-title" class="section-heading">Upload Foto Struk</h2>
+      <button type="button" class="btn btn-icon dialog-close" data-close-dialog="upload-dialog" aria-label="Tutup dialog upload foto struk">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+        </svg>
+      </button>
+    </div>
+    <form id="upload-form" class="dialog-body stack-form" novalidate>
+      <div class="field">
+        <label for="upload-file-input">Pilih Foto Struk (JPG, PNG, WebP)</label>
+        <span id="upload-file-hint" class="field-hint">Maksimal 12 MB. Jika Gemini API aktif di VPS, nominal dibaca otomatis.</span>
+        <input
+          id="upload-file-input"
+          type="file"
+          accept="image/*"
+          required
+          aria-describedby="upload-file-hint"
+          data-error="upload-file-error"
+        >
+        <div id="upload-file-error" class="error-msg" role="alert">
+          <span class="error-tag">Kesalahan:</span> Pilih berkas gambar struk terlebih dahulu.
+        </div>
+      </div>
+
+      <div id="upload-preview-wrap" class="upload-preview-wrap" hidden>
+        <img id="upload-preview-img" src="" alt="Pratinjau foto struk yang akan diunggah" width="320" height="240">
+      </div>
+
+      <div class="field">
+        <label for="upload-caption-input">Keterangan atau Koreksi Manual (Opsional)</label>
+        <span id="upload-caption-hint" class="field-hint">Contoh: 45000 warung makan #makan qris</span>
+        <input id="upload-caption-input" type="text" maxlength="200" aria-describedby="upload-caption-hint">
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="upload-dialog">Batal</button>
+        <button id="upload-submit-btn" type="submit" class="btn btn-primary">Proses &amp; Simpan Struk</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 3: Receipt Proof Inspector -->
+  <dialog id="receipt-dialog" class="retro-dialog retro-dialog-wide" closedby="any" aria-labelledby="receipt-dialog-title">
+    <div class="dialog-header">
+      <h2 id="receipt-dialog-title" class="section-heading">Pemeriksa Bukti Struk</h2>
+      <button type="button" class="btn btn-icon dialog-close" data-close-dialog="receipt-dialog" aria-label="Tutup pemeriksa bukti struk">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body receipt-inspector-grid">
+      <div class="receipt-image-pane">
+        <img id="inspector-img" src="" alt="Foto struk transaksi" width="420" height="560">
+      </div>
+      <div class="receipt-detail-pane">
+        <div class="slip-paper-box">
+          <p id="inspector-merchant" class="inspector-merchant">-</p>
+          <p id="inspector-amount" class="inspector-amount mono-num">Rp 0</p>
+          <hr class="dashed-rule">
+          <dl class="inspector-dl">
+            <div><dt>Waktu</dt><dd id="inspector-time" class="mono-num">-</dd></div>
+            <div><dt>Kategori</dt><dd id="inspector-category">-</dd></div>
+            <div><dt>Metode</dt><dd id="inspector-payment">-</dd></div>
+            <div><dt>Sumber</dt><dd id="inspector-source">-</dd></div>
+            <div><dt>Status</dt><dd id="inspector-status">-</dd></div>
+            <div><dt>Catatan</dt><dd id="inspector-notes">-</dd></div>
+          </dl>
+          <hr class="dashed-rule">
+          <h3 class="subsection-heading">Rincian Item Terbaca</h3>
+          <ul id="inspector-items-list" class="inspector-items-list"></ul>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" id="inspector-confirm-btn" class="btn btn-secondary">Konfirmasi</button>
+          <button type="button" id="inspector-edit-btn" class="btn btn-primary">Edit Data</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal 4: Delete Confirmation -->
+  <dialog id="confirm-dialog" class="retro-dialog" closedby="any" aria-labelledby="confirm-dialog-title">
+    <div class="dialog-header">
+      <h2 id="confirm-dialog-title" class="section-heading">Hapus Catatan Pengeluaran</h2>
+      <button type="button" class="btn btn-icon dialog-close" data-close-dialog="confirm-dialog" aria-label="Tutup konfirmasi hapus">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-dialog-message" class="confirm-text">Apakah Anda yakin ingin menghapus catatan ini?</p>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="confirm-dialog">Batal</button>
+        <button type="button" id="confirm-delete-btn" class="btn btn-danger">Hapus Permanen</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
