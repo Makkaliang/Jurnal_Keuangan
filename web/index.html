@@ -25,7 +25,7 @@
     <div class="auth-card">
       <div class="auth-brand-row">
         <span class="wordmark">KAS RETRO</span>
-        <span class="edition-tag">BUKU KAS PRIBADI</span>
+        <span class="meta-mono">BUKU KAS VPS</span>
       </div>
       <h1 id="auth-title" class="auth-heading">Akses Buku Kas</h1>
       <p id="auth-subtitle" class="auth-subtitle">Masukkan PIN akses VPS untuk membuka catatan pengeluaran dan arsip foto struk Telegram.</p>
@@ -65,7 +65,7 @@
         <div class="brand-block">
           <a href="#view-ledger" class="wordmark-link" data-nav-view="ledger">
             <span class="wordmark">KAS RETRO</span>
-            <span class="edition-tag">EDISI VPS · WIB</span>
+            <span class="edition-tag">WIB</span>
           </a>
         </div>
 
@@ -91,19 +91,19 @@
             </button>
           </div>
 
-          <button type="button" id="theme-toggle-btn" class="btn btn-secondary theme-toggle">
+          <button type="button" id="theme-toggle-btn" class="btn btn-ghost theme-toggle" aria-label="Ganti tema tampilan">
             <span class="theme-opt theme-opt-dark">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M12.5 9.8A5.2 5.2 0 0 1 6.2 3.5a5.2 5.2 0 1 0 6.3 6.3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="miter"/>
               </svg>
-              <span class="theme-btn-text">Mode CRT</span>
+              <span class="theme-btn-text">CRT</span>
             </span>
             <span class="theme-opt theme-opt-light">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <rect x="5" y="5" width="6" height="6" stroke="currentColor" stroke-width="1.7"/>
                 <path d="M8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/>
               </svg>
-              <span class="theme-btn-text">Mode Kertas</span>
+              <span class="theme-btn-text">Kertas</span>
             </span>
           </button>
 
@@ -116,109 +116,110 @@
     <main id="main-content" class="main-content" tabindex="-1">
       <!-- View 1: Buku Kas -->
       <section id="view-ledger" class="view-section" aria-labelledby="ledger-page-title">
-        <div class="hero-band">
-          <article class="ledger-slip-card">
-            <div class="slip-header">
-              <div>
-                <p class="slip-kicker">REKAP PENGELUARAN BULAN</p>
-                <h1 id="ledger-page-title" class="slip-title">Buku Kas Bulan Ini</h1>
-              </div>
-              <span id="slip-tx-count" class="stamp-tag">0 CATATAN</span>
+        <section class="summary-strip" aria-labelledby="ledger-page-title">
+          <div class="strip-col strip-total">
+            <div class="strip-head-row">
+              <h1 id="ledger-page-title" class="strip-title">Buku Kas November 2026</h1>
+              <span id="slip-tx-count" class="meta-mono">0 CATATAN</span>
             </div>
-
-            <div class="slip-figure-row">
-              <p id="hero-total-idr" class="hero-amount">Rp 0</p>
-              <p id="hero-prev-compare" class="hero-compare">Belum ada data pembanding dari bulan sebelumnya.</p>
-            </div>
-
-            <div class="budget-meter-block">
-              <div class="budget-meter-labels">
-                <span id="budget-used-label">Anggaran bulanan belum diatur</span>
-                <span id="budget-remaining-label" class="mono-num">-</span>
-              </div>
-              <div
-                id="budget-progressbar"
-                class="budget-bar"
-                role="progressbar"
-                aria-label="Pemakaian anggaran bulanan"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow="0"
-              >
-                <div id="budget-bar-fill" class="budget-bar-fill"></div>
-              </div>
-              <p id="daily-allowance-text" class="daily-allowance">Atur batas anggaran bulanan di menu Pengaturan untuk melihat kuota harian.</p>
-            </div>
-
-            <div class="slip-actions">
-              <button type="button" id="hero-upload-btn" class="btn btn-secondary">Upload Foto Struk</button>
-              <button type="button" id="hero-review-btn" class="btn btn-ghost" hidden>Cek 0 Struk Perlu Tinjau</button>
-            </div>
-          </article>
-
-          <aside class="category-focus-card" aria-labelledby="cat-focus-title">
-            <div class="card-rule-header">
-              <h2 id="cat-focus-title" class="section-heading">Pos Pengeluaran Terbesar</h2>
-              <span class="mono-num meta-note">Proporsi Real</span>
-            </div>
-            <div id="top-categories-list" class="top-categories-list"></div>
-          </aside>
-        </div>
-
-        <section class="ledger-panel" aria-labelledby="ledger-section-title">
-          <div class="panel-toolbar">
-            <div class="panel-heading-group">
-              <h2 id="ledger-section-title" class="section-heading">Daftar Catatan Kas</h2>
-              <span id="ledger-active-count" class="meta-note mono-num">0 baris</span>
-            </div>
-            <div class="panel-action-group">
-              <button type="button" id="export-csv-btn" class="btn btn-secondary">Ekspor CSV</button>
-              <button type="button" id="refresh-data-btn" class="btn btn-ghost">Muat Ulang</button>
+            <p id="hero-total-idr" class="hero-amount">Rp 0</p>
+            <div class="strip-sub-row">
+              <p id="hero-prev-compare" class="hero-compare">Belum ada pembanding bulan lalu.</p>
+              <button type="button" id="hero-review-btn" class="review-stamp-btn" hidden>0 perlu cek</button>
             </div>
           </div>
 
-          <form id="filter-form" class="filter-grid" novalidate>
-            <div class="field">
-              <label for="filter-search">Cari merchant atau catatan</label>
-              <input id="filter-search" type="search" placeholder="Contoh: indomaret, kopi">
+          <div class="strip-col strip-budget">
+            <div class="strip-head-row">
+              <span id="budget-used-label" class="strip-label">Anggaran bulanan belum diatur</span>
+              <span id="budget-remaining-label" class="mono-num strip-rem">-</span>
             </div>
-            <div class="field">
-              <label for="filter-category">Kategori</label>
-              <select id="filter-category">
-                <option value="">Semua kategori</option>
-              </select>
+            <div
+              id="budget-progressbar"
+              class="budget-bar"
+              role="progressbar"
+              aria-label="Pemakaian anggaran bulanan"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="budget-bar-fill" class="budget-bar-fill"></div>
             </div>
-            <div class="field">
-              <label for="filter-source">Sumber</label>
-              <select id="filter-source">
-                <option value="">Semua sumber</option>
-                <option value="telegram">Telegram</option>
-                <option value="manual">Input Web</option>
-              </select>
+            <div class="strip-sub-row">
+              <p id="daily-allowance-text" class="daily-allowance">Atur batas bulanan di Pengaturan untuk melihat kuota harian.</p>
+              <button type="button" id="hero-set-budget-btn" class="inline-link-btn">Atur batas</button>
             </div>
-            <div class="field">
-              <label for="filter-status">Status</label>
-              <select id="filter-status">
-                <option value="">Semua status</option>
-                <option value="confirmed">Terkonfirmasi</option>
-                <option value="needs_review">Perlu Cek</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="filter-sort">Urutkan</label>
-              <select id="filter-sort">
-                <option value="newest">Terbaru</option>
-                <option value="oldest">Terlama</option>
-                <option value="highest">Nominal tertinggi</option>
-                <option value="lowest">Nominal terendah</option>
-              </select>
-            </div>
-            <div class="filter-reset-wrap">
-              <button type="button" id="filter-reset-btn" class="btn btn-ghost">Reset Filter</button>
-            </div>
-          </form>
+          </div>
 
-          <!-- Explicit Loading / Error / Empty states (R-27) -->
+          <div class="strip-col strip-cats">
+            <div class="strip-head-row">
+              <span class="strip-label">Pos Terbesar</span>
+              <button type="button" id="hero-upload-btn" class="btn btn-secondary btn-compact">Upload Struk</button>
+            </div>
+            <div id="top-categories-bar" class="cat-seg-bar" aria-hidden="true"></div>
+            <div id="top-categories-list" class="top-categories-list"></div>
+          </div>
+        </section>
+
+        <section class="ledger-panel" aria-labelledby="ledger-section-title">
+          <div class="ledger-toolbar">
+            <div class="toolbar-title-wrap">
+              <h2 id="ledger-section-title" class="section-heading">Catatan Kas</h2>
+              <span id="ledger-active-count" class="meta-mono">0 baris</span>
+            </div>
+
+            <div class="toolbar-controls">
+              <div class="inline-field">
+                <label for="filter-search">Cari</label>
+                <input id="filter-search" type="search" placeholder="Merchant atau catatan">
+              </div>
+
+              <div class="inline-field">
+                <label for="filter-category">Kategori</label>
+                <select id="filter-category">
+                  <option value="">Semua kategori</option>
+                </select>
+              </div>
+
+              <details id="filter-more-details" class="filter-disclosure">
+                <summary class="btn btn-ghost">Filter</summary>
+                <form id="filter-form" class="filter-popover-panel" novalidate>
+                  <div class="field">
+                    <label for="filter-source">Sumber</label>
+                    <select id="filter-source">
+                      <option value="">Semua sumber</option>
+                      <option value="telegram">Telegram</option>
+                      <option value="manual">Input Web</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="filter-status">Status</label>
+                    <select id="filter-status">
+                      <option value="">Semua status</option>
+                      <option value="confirmed">Terkonfirmasi</option>
+                      <option value="needs_review">Perlu Cek</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="filter-sort">Urutkan</label>
+                    <select id="filter-sort">
+                      <option value="newest">Terbaru</option>
+                      <option value="oldest">Terlama</option>
+                      <option value="highest">Nominal tertinggi</option>
+                      <option value="lowest">Nominal terendah</option>
+                    </select>
+                  </div>
+                  <button type="button" id="filter-reset-btn" class="btn btn-secondary">Reset Filter</button>
+                </form>
+              </details>
+
+              <div class="toolbar-btn-group">
+                <button type="button" id="export-csv-btn" class="btn btn-secondary">CSV</button>
+                <button type="button" id="refresh-data-btn" class="btn btn-ghost" aria-label="Muat ulang data">Muat Ulang</button>
+              </div>
+            </div>
+          </div>
+
           <div id="ledger-loading" class="state-box" role="status" hidden>
             <p class="state-title">Memuat catatan buku kas...</p>
             <div class="skeleton-stack" aria-hidden="true">
@@ -251,10 +252,8 @@
                 <tr>
                   <th scope="col">Waktu (WIB)</th>
                   <th scope="col">Merchant &amp; Catatan</th>
-                  <th scope="col">Kategori</th>
-                  <th scope="col">Metode</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" class="col-num">Nominal (IDR)</th>
+                  <th scope="col">Kategori &amp; Metode</th>
+                  <th scope="col" class="col-num">Status &amp; Nominal</th>
                   <th scope="col" class="col-actions">Aksi</th>
                 </tr>
               </thead>
@@ -269,9 +268,9 @@
         <div class="section-banner">
           <div>
             <h1 id="receipts-page-title" class="section-page-title">Arsip Foto Struk</h1>
-            <p class="section-subtitle">Bukti foto transaksi yang dikirim lewat Telegram atau diunggah langsung di web.</p>
+            <p class="section-subtitle">Bukti foto transaksi Telegram atau unggahan web bulan terpilih.</p>
           </div>
-          <button type="button" id="receipts-upload-btn" class="btn btn-primary">+ Upload Foto Struk</button>
+          <button type="button" id="receipts-upload-btn" class="btn btn-primary">+ Upload Struk</button>
         </div>
 
         <div id="receipts-empty" class="state-box" hidden>
@@ -288,7 +287,7 @@
         <div class="section-banner">
           <div>
             <h1 id="trends-page-title" class="section-page-title">Ringkasan &amp; Tren Pengeluaran</h1>
-            <p class="section-subtitle">Data agregat langsung dari database SQLite untuk mengevaluasi ritme pengeluaran.</p>
+            <p class="section-subtitle">Agregat pengeluaran harian, tren 6 bulan, dan realisasi anggaran kategori.</p>
           </div>
         </div>
 
@@ -340,8 +339,8 @@
       <section id="view-settings" class="view-section" aria-labelledby="settings-page-title" hidden>
         <div class="section-banner">
           <div>
-            <h1 id="settings-page-title" class="section-page-title">Pengaturan, Anggaran &amp; Status Bot</h1>
-            <p class="section-subtitle">Kelola batas pengeluaran, kategori, tampilan retro, serta pantau koneksi Telegram dan Gemini OCR di VPS.</p>
+            <h1 id="settings-page-title" class="section-page-title">Pengaturan, Anggaran &amp; Bot</h1>
+            <p class="section-subtitle">Atur batas anggaran, kategori, tema tampilan, dan pantau layanan VPS.</p>
           </div>
         </div>
 
@@ -399,7 +398,7 @@
           </article>
 
           <article class="settings-card">
-            <h2 class="section-heading">Tampilan Retro &amp; Kepadatan Tabel</h2>
+            <h2 class="section-heading">Tampilan Retro &amp; Kepadatan</h2>
             <fieldset class="radio-fieldset">
               <legend>Tema Warna Dashboard</legend>
               <label class="radio-option">
@@ -454,13 +453,15 @@
               </div>
             </dl>
 
-            <h3 class="subsection-heading">Perintah Cepat di Telegram</h3>
-            <ul class="command-list">
-              <li><code>Kirim Foto Struk</code> : Baca otomatis via Gemini Vision (tambah caption mis. <code>#makan qris</code>).</li>
-              <li><code>35k kopi susu qris</code> : Catat pengeluaran teks cepat tanpa foto.</li>
-              <li><code>/hari</code> &amp; <code>/bulan</code> : Cek rekap hari ini atau bulan berjalan langsung di chat.</li>
-              <li><code>/cari kata</code> &amp; <code>/batal</code> : Cari transaksi atau hapus input terakhir.</li>
-            </ul>
+            <details class="commands-disclosure">
+              <summary class="commands-summary">Panduan perintah bot Telegram</summary>
+              <ul class="command-list">
+                <li><code>Kirim Foto Struk</code> : Baca otomatis via Gemini Vision (caption opsional mis. <code>#makan qris</code>).</li>
+                <li><code>35k kopi susu qris</code> : Catat pengeluaran teks cepat tanpa foto.</li>
+                <li><code>/hari</code> &amp; <code>/bulan</code> : Cek rekap hari ini atau bulan berjalan langsung di chat.</li>
+                <li><code>/cari kata</code> &amp; <code>/batal</code> : Cari transaksi atau hapus input terakhir.</li>
+              </ul>
+            </details>
           </article>
         </div>
       </section>
@@ -611,8 +612,8 @@
     </div>
     <form id="upload-form" class="dialog-body stack-form" novalidate>
       <div class="field">
-        <label for="upload-file-input">Pilih Foto Struk (JPG, PNG, WebP)</label>
-        <span id="upload-file-hint" class="field-hint">Maksimal 12 MB. Jika Gemini API aktif di VPS, nominal dibaca otomatis.</span>
+        <label for="upload-file-input">Pilih Foto Struk (Kamera / Galeri)</label>
+        <span id="upload-file-hint" class="field-hint">Maksimal 12 MB. Nominal dan merchant dibaca otomatis oleh Gemini Vision.</span>
         <input
           id="upload-file-input"
           type="file"

@@ -87,10 +87,11 @@
     return node;
   }
 
-  // Accessible live announcement and toast helpers.
+  // Accessible live announcement and single-slot toast helpers.
   const srAnnouncer = document.getElementById("sr-announcer");
   const toastRegion = document.getElementById("toast-region");
   let announceTimer = null;
+  let toastTimer = null;
 
   function announce(msg) {
     if (!srAnnouncer) return;
@@ -100,7 +101,6 @@
     });
   }
 
-  let toastTimer = null;
   function showToast(msg, isError = false) {
     if (!toastRegion) return;
     clearTimeout(toastTimer);
@@ -370,6 +370,22 @@
         if (target && target.open) target.close();
       });
     });
+
+    // Close secondary filter <details> popover when clicking outside or pressing Escape.
+    const filterDetails = document.getElementById("filter-more-details");
+    if (filterDetails) {
+      document.addEventListener("click", (e) => {
+        if (filterDetails.open && !filterDetails.contains(e.target)) {
+          filterDetails.open = false;
+        }
+      });
+      filterDetails.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && filterDetails.open) {
+          filterDetails.open = false;
+          filterDetails.querySelector("summary")?.focus();
+        }
+      });
+    }
   }
 
   // Application State
@@ -604,7 +620,7 @@
     }
   }
 
-  // Render Hero Slip & Top Categories
+  // Render Unified Compact Columnar Summary Strip
   function renderSummaryHero() {
     const s = state.summary;
     if (!s) return;
@@ -614,10 +630,10 @@
 
     const compareEl = document.getElementById("hero-prev-compare");
     if (s.prev_month_total_idr === null || s.delta_pct === null) {
-      compareEl.textContent = `Belum ada pembanding di ${formatMonthName(s.prev_month_key, true)}.`;
+      compareEl.textContent = `Belum ada pembanding di ${formatMonthName(s.prev_month_key, false)}.`;
     } else {
       const sign = s.delta_pct > 0 ? "+" : "";
-      compareEl.textContent = `Dibanding ${formatMonthName(s.prev_month_key, true)} (${formatIdr(s.prev_month_total_idr)}): ${sign}${s.delta_pct}%`;
+      compareEl.textContent = `Vs ${formatMonthName(s.prev_month_key, false)}: ${sign}${s.delta_pct}%`;
     }
 
     const usedLabel = document.getElementById("budget-used-label");
@@ -625,11 +641,12 @@
     const bar = document.getElementById("budget-progressbar");
     const fill = document.getElementById("budget-bar-fill");
     const dailyEl = document.getElementById("daily-allowance-text");
+    const setBudgetBtn = document.getElementById("hero-set-budget-btn");
 
     if (s.monthly_budget_idr > 0) {
       const pct = Math.round((s.total_spent_idr / s.monthly_budget_idr) * 100);
       const clamped = Math.min(100, Math.max(0, pct));
-      usedLabel.textContent = `Terpakai ${pct}% dari anggaran ${formatIdr(s.monthly_budget_idr)}`;
+      usedLabel.textContent = `Terpakai ${pct}% dari ${formatIdr(s.monthly_budget_idr)}`;
       remLabel.textContent = s.remaining_budget_idr >= 0
         ? `Sisa ${formatIdr(s.remaining_budget_idr)}`
         : `Lebih ${formatIdr(Math.abs(s.remaining_budget_idr))}`;
@@ -637,55 +654,62 @@
       fill.style.width = `${clamped}%`;
       fill.dataset.tone = pct >= 100 ? "over" : pct >= 80 ? "warn" : "ok";
       dailyEl.textContent = s.remaining_budget_idr >= 0
-        ? `Kuota aman harian (${s.remaining_days} hari tersisa): ${formatIdr(s.daily_allowance_idr)} / hari.`
-        : "Pengeluaran bulan ini sudah melewati batas anggaran.";
+        ? `Kuota ${s.remaining_days} hari: ${formatIdr(s.daily_allowance_idr)} / hari.`
+        : "Melewati batas anggaran bulan ini.";
+      setBudgetBtn.hidden = true;
     } else {
-      usedLabel.textContent = "Anggaran bulanan belum diatur";
+      usedLabel.textContent = "Anggaran belum diatur";
       remLabel.textContent = "-";
       bar.setAttribute("aria-valuenow", "0");
       fill.style.width = "0%";
       delete fill.dataset.tone;
-      dailyEl.textContent = "Atur batas anggaran bulanan di menu Pengaturan untuk melihat kuota harian.";
+      dailyEl.textContent = "Atur batas bulanan untuk melihat kuota harian.";
+      setBudgetBtn.hidden = false;
     }
 
     const reviewBtn = document.getElementById("hero-review-btn");
     if (s.needs_review_count > 0) {
       reviewBtn.hidden = false;
-      reviewBtn.textContent = `Cek ${s.needs_review_count} Struk Perlu Tinjau`;
+      reviewBtn.textContent = `${s.needs_review_count} perlu cek`;
     } else {
       reviewBtn.hidden = true;
     }
 
+    const catBar = document.getElementById("top-categories-bar");
     const catHost = document.getElementById("top-categories-list");
+    catBar.replaceChildren();
     catHost.replaceChildren();
-    const activeCats = (s.categories || []).filter((c) => c.spent_idr > 0).slice(0, 5);
+
+    const activeCats = (s.categories || []).filter((c) => c.spent_idr > 0).slice(0, 4);
     if (activeCats.length === 0) {
       catHost.appendChild(
         el("p", {
-          className: "meta-note",
-          textContent: "Belum ada pengeluaran tercatat pada bulan ini. Grafik kategori akan muncul otomatis setelah transaksi pertama.",
+          className: "hero-compare",
+          textContent: "Belum ada transaksi bulan ini.",
         })
       );
       return;
     }
 
-    const maxSpent = Math.max(...activeCats.map((c) => c.spent_idr), 1);
-    activeCats.forEach((cat) => {
-      const widthPct = Math.max(4, Math.round((cat.spent_idr / maxSpent) * 100));
-      const item = el("div", { className: "cat-bar-item" }, [
-        el("div", { className: "cat-bar-top" }, [
-          el("span", { textContent: cat.name }),
-          el("span", { className: "mono-num", textContent: `${formatIdr(cat.spent_idr)} (${cat.share_pct}%)` }),
-        ]),
-        el("div", { className: "cat-bar-track" }, [
-          el("div", { className: "cat-bar-fill", style: `width: ${widthPct}%` }),
-        ]),
-      ]);
-      catHost.appendChild(item);
+    activeCats.forEach((cat, idx) => {
+      const share = Math.max(4, Number(cat.share_pct) || 0);
+      catBar.appendChild(
+        el("div", {
+          className: `cat-seg-slice cat-seg-${idx}`,
+          style: `width: ${share}%`,
+        })
+      );
+      catHost.appendChild(
+        el("div", { className: "cat-legend-item" }, [
+          el("span", { className: `cat-swatch cat-seg-${idx}`, "aria-hidden": "true" }),
+          el("span", { className: "cat-legend-name", textContent: cat.name }),
+          el("span", { className: "cat-legend-pct mono-num", textContent: `${cat.share_pct}%` }),
+        ])
+      );
     });
   }
 
-  // Render Ledger Table
+  // Render 5-Column Ledger Table
   function hasActiveFilters() {
     return Boolean(
       state.filters.q || state.filters.category || state.filters.source || state.filters.status
@@ -717,46 +741,55 @@
     state.expenses.forEach((exp) => {
       const row = document.createElement("tr");
 
-      // Col 1: Semantic row header date/time
-      const thDate = el("th", { scope: "row", className: "mono-num", textContent: formatDateTimeWib(exp.occurred_at) });
-      row.appendChild(thDate);
+      // Col 1: Time
+      row.appendChild(
+        el("th", { scope: "row", className: "mono-num", textContent: formatDateTimeWib(exp.occurred_at) })
+      );
 
-      // Col 2: Merchant, notes, and source provenance
-      const subParts = [exp.source === "telegram" ? "Telegram" : "Input Web"];
-      if (exp.notes) subParts.push(exp.notes);
-      const tdMerchant = el("td", {}, [
-        el("div", { className: "merchant-cell" }, [
-          el("span", { className: "merchant-name", textContent: exp.merchant }),
-          el("span", { className: "merchant-sub", textContent: subParts.join(" | ") }),
-        ]),
-      ]);
-      row.appendChild(tdMerchant);
+      // Col 2: Merchant & Notes
+      row.appendChild(
+        el("td", {}, [
+          el("div", { className: "cell-stack" }, [
+            el("span", { className: "merchant-name", textContent: exp.merchant }),
+            exp.notes ? el("span", { className: "merchant-sub", textContent: exp.notes }) : null,
+          ]),
+        ])
+      );
 
-      // Col 3: Category
-      row.appendChild(el("td", { textContent: exp.category_name || exp.category_slug }));
+      // Col 3: Category, Payment & Source
+      const catLabel = exp.category_name || exp.category_slug;
+      const srcLabel = exp.source === "telegram" ? "Telegram" : "Web";
+      row.appendChild(
+        el("td", {}, [
+          el("div", { className: "cell-stack" }, [
+            el("span", { textContent: catLabel }),
+            el("span", { className: "merchant-sub", textContent: `${exp.payment_method} · ${srcLabel}` }),
+          ]),
+        ])
+      );
 
-      // Col 4: Payment method
-      row.appendChild(el("td", { textContent: exp.payment_method }));
-
-      // Col 5: Status stamp (text + contrast border, never color alone)
+      // Col 4: Status & Amount IDR
       const isReview = exp.status === "needs_review";
-      const statusBadge = el("span", {
-        className: isReview ? "status-stamp status-review" : "status-stamp status-confirmed",
-        textContent: isReview ? "Perlu Cek" : "Terkonfirmasi",
-      });
-      row.appendChild(el("td", {}, [statusBadge]));
+      row.appendChild(
+        el("td", { className: "col-num" }, [
+          el("div", { className: "cell-stack-right" }, [
+            el("span", { className: "amount-figure mono-num", textContent: formatIdr(exp.amount_idr) }),
+            el("span", {
+              className: isReview ? "status-stamp status-review" : "status-stamp status-confirmed",
+              textContent: isReview ? "Perlu Cek" : "Terkonfirmasi",
+            }),
+          ]),
+        ])
+      );
 
-      // Col 6: Amount IDR
-      row.appendChild(el("td", { className: "col-num mono-num", textContent: formatIdr(exp.amount_idr) }));
-
-      // Col 7: Real functional actions
+      // Col 5: Actions
       const actionBox = el("div", { className: "row-actions" });
       if (exp.receipt_url) {
         const thumbImg = el("img", {
           src: exp.receipt_url,
           alt: `Thumbnail struk ${exp.merchant}`,
-          width: "28",
-          height: "28",
+          width: "24",
+          height: "24",
           loading: "lazy",
         });
         const receiptBtn = el("button", { type: "button", className: "thumb-btn" }, [
@@ -822,7 +855,7 @@
         imgBtn,
         el("div", { className: "receipt-card-body" }, [
           el("div", { className: "receipt-card-meta" }, [
-            el("span", { className: "mono-num meta-note", textContent: formatDateTimeWib(exp.occurred_at) }),
+            el("span", { className: "meta-mono", textContent: formatDateTimeWib(exp.occurred_at) }),
             el("span", {
               className: exp.status === "needs_review" ? "status-stamp status-review" : "status-stamp status-confirmed",
               textContent: exp.status === "needs_review" ? "Perlu Cek" : "Terkonfirmasi",
@@ -882,7 +915,6 @@
       const x = colX + (step - barW) / 2;
       const y = padT + plotH - h;
 
-      // Full-column transparent hit target keeps narrow daily bars easy to tap on touchscreens.
       const hitRect = document.createElementNS(ns, "rect");
       hitRect.setAttribute("x", colX.toFixed(1));
       hitRect.setAttribute("y", String(padT));
@@ -1080,6 +1112,8 @@
     document.getElementById("filter-source").value = "";
     document.getElementById("filter-status").value = "";
     document.getElementById("filter-sort").value = "newest";
+    const fd = document.getElementById("filter-more-details");
+    if (fd) fd.open = false;
     refreshExpensesOnly();
   }
 
@@ -1087,6 +1121,10 @@
   document.getElementById("empty-reset-filter-btn").addEventListener("click", resetFilters);
   document.getElementById("refresh-data-btn").addEventListener("click", loadAllData);
   document.getElementById("ledger-retry-btn").addEventListener("click", loadAllData);
+  document.getElementById("hero-set-budget-btn")?.addEventListener("click", () => {
+    switchView("settings");
+    document.getElementById("setting-monthly-budget")?.focus();
+  });
 
   document.getElementById("hero-review-btn").addEventListener("click", () => {
     state.filters.status = "needs_review";
