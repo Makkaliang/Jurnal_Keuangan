@@ -3,7 +3,7 @@
 import calendar
 from contextlib import contextmanager
 import csv
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import io
 import json
 import os
@@ -16,6 +16,8 @@ from typing import Any, Iterator
 
 TARGET_SCHEMA_VERSION = 2
 DEFAULT_WALLET_ID = "kas-utama"
+DEFAULT_CYCLE_START_DAY = 25
+MONTHS_ID_SHORT = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
 
 DEFAULT_CATEGORIES = [
     ("makan", "Makan & Minum", 0, 1, "expense"),
@@ -69,6 +71,62 @@ def _shift_month(month_key: str, delta_months: int) -> str:
     return f"{new_year:04d}-{new_month_zero + 1:02d}"
 
 
+def clamp_cycle_start_day(raw: Any, default: int = DEFAULT_CYCLE_START_DAY) -> int:
+    if isinstance(raw, bool):
+        return default
+    try:
+        val = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(28, val))
+
+
+def validate_cycle_start_day(raw: Any) -> int:
+    if isinstance(raw, bool):
+        raise ValueError("Tanggal mulai siklus gajian harus bilangan bulat antara 1 dan 28.")
+    try:
+        val = int(str(raw).strip())
+    except (TypeError, ValueError):
+        raise ValueError("Tanggal mulai siklus gajian harus bilangan bulat antara 1 dan 28.")
+    if val < 1 or val > 28:
+        raise ValueError("Tanggal mulai siklus gajian harus antara 1 dan 28.")
+    return val
+
+
+def compute_cycle_bounds(period_key: str, cycle_start_day: int) -> tuple[date, date, str]:
+    """Returns (start_date, end_date, human_label) inclusive for a YYYY-MM period key."""
+    d = clamp_cycle_start_day(cycle_start_day)
+    year, month = (int(x) for x in period_key.split("-"))
+    if d == 1:
+        start_d = date(year, month, 1)
+        end_d = date(year, month, calendar.monthrange(year, month)[1])
+    else:
+        prev_key = _shift_month(period_key, -1)
+        py, pm = (int(x) for x in prev_key.split("-"))
+        start_d = date(py, pm, d)
+        end_d = date(year, month, d - 1)
+    if start_d.year != end_d.year:
+        label = (
+            f"{start_d.day} {MONTHS_ID_SHORT[start_d.month - 1]} {start_d.year}"
+            f" - {end_d.day} {MONTHS_ID_SHORT[end_d.month - 1]} {end_d.year}"
+        )
+    else:
+        label = (
+            f"{start_d.day} {MONTHS_ID_SHORT[start_d.month - 1]}"
+            f" - {end_d.day} {MONTHS_ID_SHORT[end_d.month - 1]}"
+        )
+    return start_d, end_d, label
+
+
+def get_active_period_key_for_date(today: date, cycle_start_day: int) -> str:
+    """Maps a calendar date to its active YYYY-MM cycle key based on cycle_start_day."""
+    d = clamp_cycle_start_day(cycle_start_day)
+    base = f"{today.year:04d}-{today.month:02d}"
+    if d > 1 and today.day >= d:
+        return _shift_month(base, 1)
+    return base
+
+
 def _safe_csv_cell(value: Any) -> str:
     text = "" if value is None else str(value)
     # Prevent spreadsheet formula injection when CSV is opened in Excel/Sheets.
@@ -96,11 +154,13 @@ class FinanceDB:
         default_budget_idr: int = 0,
         tz_hours: int = 7,
         backups_dir: Path | None = None,
+        default_cycle_start_day: int = DEFAULT_CYCLE_START_DAY,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.backups_dir = Path(backups_dir) if backups_dir else (self.db_path.parent / "backups")
         self.default_budget_idr = max(0, int(default_budget_idr))
+        self.default_cycle_start_day = clamp_cycle_start_day(default_cycle_start_day, DEFAULT_CYCLE_START_DAY)
         self.tz = timezone(timedelta(hours=tz_hours))
         self._lock = threading.Lock()
         self.last_backup_path: Path | None = None
@@ -362,6 +422,10 @@ class FinanceDB:
                     "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
                     ("monthly_budget_idr", str(self.default_budget_idr)),
                 )
+                conn.execute(
+                    "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+                    ("cycle_start_day", str(self.default_cycle_start_day)),
+                )
 
                 # Backfill existing rows cleanly without modifying Kas Utama's 0 starting balance.
                 conn.execute("UPDATE expenses SET tx_type = 'expense' WHERE tx_type IS NULL OR tx_type = ''")
@@ -378,6 +442,9 @@ class FinanceDB:
                     "CREATE INDEX IF NOT EXISTS idx_expenses_type_month ON expenses(tx_type, month_key, occurred_at DESC)"
                 )
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_expenses_wallet ON expenses(wallet_id, month_key)")
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_expenses_occurred_type ON expenses(occurred_at DESC, tx_type)"
+                )
 
                 conn.execute(f"PRAGMA user_version = {TARGET_SCHEMA_VERSION}")
                 conn.execute("COMMIT")
@@ -971,6 +1038,203 @@ class FinanceDB:
             "to_wallet": self.get_wallet(dst["id"]),
         }
 
+    def find_possible_duplicate(
+        self,
+        *,
+        date_str: str,
+        amount_idr: int,
+        tx_type: str,
+        wallet_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Checks whether a similar transaction (same type, exact amount, within +-1 day) already exists."""
+        clean_type = (tx_type or "expense").strip().lower()
+        amt = int(amount_idr or 0)
+        if amt <= 0 or clean_type not in TX_TYPES:
+            return None
+        try:
+            target_d = date.fromisoformat(str(date_str or "").strip()[:10])
+        except ValueError:
+            return None
+
+        start_s = (target_d - timedelta(days=1)).isoformat()
+        end_s = (target_d + timedelta(days=1)).isoformat()
+        exact_s = target_d.isoformat()
+        wid = (wallet_id or "").strip()
+
+        sql = """
+            SELECT
+                e.id,
+                substr(e.occurred_at, 1, 10) AS tx_date,
+                e.merchant,
+                e.source,
+                e.wallet_id,
+                COALESCE(w.name, '') AS wallet_name
+            FROM expenses e
+            LEFT JOIN wallets w ON w.id = e.wallet_id
+            WHERE e.tx_type = ?
+              AND e.amount_idr = ?
+              AND substr(e.occurred_at, 1, 10) >= ?
+              AND substr(e.occurred_at, 1, 10) <= ?
+            ORDER BY
+                CASE WHEN substr(e.occurred_at, 1, 10) = ? THEN 0 ELSE 1 END ASC,
+                CASE WHEN e.wallet_id = ? THEN 0 ELSE 1 END ASC,
+                e.id DESC
+            LIMIT 1
+        """
+        with self._read_conn() as conn:
+            row = conn.execute(sql, (clean_type, amt, start_s, end_s, exact_s, wid)).fetchone()
+        if not row:
+            return None
+        return {
+            "id": int(row["id"]),
+            "date": str(row["tx_date"]),
+            "merchant": str(row["merchant"]),
+            "source": str(row["source"]),
+            "wallet_id": row["wallet_id"],
+            "wallet_name": str(row["wallet_name"] or ""),
+        }
+
+    def create_transactions_batch(
+        self,
+        *,
+        wallet_id: str,
+        items: list[dict[str, Any]],
+        source: str = "manual",
+    ) -> dict[str, Any]:
+        """Atomically inserts a batch of transactions and updates wallet balances in one SQLite transaction."""
+        if not isinstance(items, list) or len(items) == 0:
+            raise ValueError("Daftar transaksi (items) tidak boleh kosong.")
+        if len(items) > 500:
+            raise ValueError("Maksimal 500 transaksi per satu kali impor batch.")
+
+        clean_source = source if source in SOURCE_VALUES else "manual"
+        now_iso = self._now_iso()
+        created_ids: list[int] = []
+
+        with self._atomic_tx() as conn:
+            default_wid = (wallet_id or "").strip() or self._get_default_wallet_id(conn)
+            wallet_rows = conn.execute("SELECT id, name FROM wallets").fetchall()
+            valid_wallets = {str(r["id"]): str(r["name"]) for r in wallet_rows}
+            if default_wid not in valid_wallets:
+                raise ValueError(f"Dompet '{default_wid}' tidak ditemukan.")
+
+            cat_rows = conn.execute("SELECT slug FROM categories").fetchall()
+            valid_cats = {str(r["slug"]) for r in cat_rows}
+
+            for idx, raw in enumerate(items, start=1):
+                if not isinstance(raw, dict):
+                    raise ValueError(f"Item #{idx}: format transaksi tidak valid.")
+
+                clean_type = str(raw.get("tx_type", raw.get("type", "expense")) or "expense").strip().lower()
+                if clean_type not in TX_TYPES:
+                    raise ValueError(f"Item #{idx}: tipe transaksi harus 'expense', 'income', atau 'transfer'.")
+
+                raw_amt = raw.get("amount_idr", raw.get("amount", 0))
+                try:
+                    amt = int(raw_amt)
+                except (TypeError, ValueError):
+                    raise ValueError(f"Item #{idx}: nominal harus berupa angka bulat.")
+                if amt <= 0:
+                    raise ValueError(f"Item #{idx}: nominal harus lebih besar dari Rp 0.")
+
+                item_wid = str(raw.get("wallet_id") or "").strip() or default_wid
+                if item_wid not in valid_wallets:
+                    raise ValueError(f"Item #{idx}: dompet '{item_wid}' tidak ditemukan.")
+
+                item_to_wid: str | None = None
+                if clean_type == "transfer":
+                    cand_to = str(raw.get("to_wallet_id") or "").strip()
+                    if not cand_to:
+                        raise ValueError(f"Item #{idx}: dompet tujuan (to_wallet_id) wajib dipilih untuk transfer.")
+                    if cand_to == item_wid:
+                        raise ValueError(f"Item #{idx}: dompet asal dan tujuan tidak boleh sama.")
+                    if cand_to not in valid_wallets:
+                        raise ValueError(f"Item #{idx}: dompet tujuan '{cand_to}' tidak ditemukan.")
+                    item_to_wid = cand_to
+                    final_cat = "transfer"
+                else:
+                    req_cat = str(raw.get("category_slug", raw.get("category", "")) or "").strip().lower()
+                    if req_cat and req_cat in valid_cats and req_cat != "transfer":
+                        final_cat = req_cat
+                    else:
+                        final_cat = "gaji" if clean_type == "income" else "lainnya"
+
+                default_title = {
+                    "expense": "Pengeluaran Bank",
+                    "income": "Pemasukan Bank",
+                    "transfer": f"Transfer {valid_wallets[item_wid]} ke {valid_wallets[item_to_wid]}"
+                    if item_to_wid
+                    else "Pindah Saldo",
+                }[clean_type]
+                raw_title = raw.get("merchant", raw.get("title", ""))
+                clean_merchant = str(raw_title or "").strip()[:120] or default_title
+                clean_payment = str(
+                    raw.get("payment_method") or ("Transfer" if clean_type == "transfer" else "Transfer")
+                ).strip()[:32]
+                clean_notes = str(raw.get("notes", "") or "").strip()[:500]
+                clean_status = str(raw.get("status", "confirmed") or "confirmed").strip()
+                if clean_status not in STATUS_VALUES:
+                    clean_status = "confirmed"
+                raw_dt = str(raw.get("occurred_at") or raw.get("date") or "").strip() or None
+                occ_iso, mkey = self._normalize_occurred_at(raw_dt)
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO expenses (
+                        occurred_at, month_key, amount_idr, merchant, category_slug,
+                        payment_method, notes, items_json, source, status, confidence,
+                        receipt_path, telegram_chat_id, telegram_message_id,
+                        created_at, updated_at, tx_type, wallet_id, to_wallet_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        occ_iso,
+                        mkey,
+                        amt,
+                        clean_merchant,
+                        final_cat,
+                        clean_payment,
+                        clean_notes,
+                        "[]",
+                        clean_source,
+                        clean_status,
+                        1.0,
+                        "",
+                        None,
+                        None,
+                        now_iso,
+                        now_iso,
+                        clean_type,
+                        item_wid,
+                        item_to_wid,
+                    ),
+                )
+                tx_id = int(cur.lastrowid)
+                created_ids.append(tx_id)
+                self._apply_wallet_effect(
+                    conn,
+                    tx_type=clean_type,
+                    amount_idr=amt,
+                    wallet_id=item_wid,
+                    to_wallet_id=item_to_wid,
+                    sign=1,
+                    now_iso=now_iso,
+                )
+
+            placeholders = ",".join("?" for _ in created_ids)
+            rows = conn.execute(
+                self._select_tx_sql(f"e.id IN ({placeholders})", order_sql="ORDER BY e.id ASC"),
+                created_ids,
+            ).fetchall()
+            created_txs = [self._row_to_transaction(r) for r in rows]
+
+        return {
+            "created_count": len(created_txs),
+            "transactions": created_txs,
+            "wallets": self.list_wallets(),
+            **self.get_wallet_totals(),
+        }
+
     def get_transaction(self, tx_id: int) -> dict[str, Any] | None:
         with self._read_conn() as conn:
             row = conn.execute(self._select_tx_sql("e.id = ?"), (int(tx_id),)).fetchone()
@@ -1148,9 +1412,9 @@ class FinanceDB:
         params: list[Any] = []
 
         if (month_key or "").strip().lower() != "all":
-            mkey = validate_month_key(month_key, self.tz)
-            where.append("e.month_key = ?")
-            params.append(mkey)
+            _, _, start_d, end_d, _ = self.resolve_period(month_key)
+            where.append("substr(e.occurred_at, 1, 10) >= ? AND substr(e.occurred_at, 1, 10) <= ?")
+            params.extend([start_d.isoformat(), end_d.isoformat()])
 
         clean_type = (tx_type or "").strip().lower()
         if clean_type in TX_TYPES:
@@ -1213,37 +1477,89 @@ class FinanceDB:
         )
 
     # ------------------------------------------------------------------
-    # Settings, Budgets, Summary & Trends
+    # Settings, Payday Cycle, Budgets, Summary & Trends
     # ------------------------------------------------------------------
-    def get_settings(self) -> dict[str, Any]:
+    def get_cycle_start_day(self) -> int:
+        with self._read_conn() as conn:
+            row = conn.execute("SELECT value FROM settings WHERE key = 'cycle_start_day'").fetchone()
+        if not row:
+            return self.default_cycle_start_day
+        return clamp_cycle_start_day(row["value"], self.default_cycle_start_day)
+
+    def get_active_period_key(self, ref_date: date | None = None) -> str:
+        today_d = ref_date or datetime.now(self.tz).date()
+        return get_active_period_key_for_date(today_d, self.get_cycle_start_day())
+
+    def resolve_period(
+        self,
+        month_key: str | None = None,
+        ref_date: date | None = None,
+    ) -> tuple[str, int, date, date, str]:
+        """Resolves period key (explicit YYYY-MM or active payday cycle) into bounds."""
+        cycle_day = self.get_cycle_start_day()
+        if month_key and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month_key.strip()):
+            mkey = month_key.strip()
+        else:
+            today_d = ref_date or datetime.now(self.tz).date()
+            mkey = get_active_period_key_for_date(today_d, cycle_day)
+        start_d, end_d, label = compute_cycle_bounds(mkey, cycle_day)
+        return mkey, cycle_day, start_d, end_d, label
+
+    def get_settings(self, ref_date: date | None = None) -> dict[str, Any]:
         with self._read_conn() as conn:
             rows = conn.execute("SELECT key, value FROM settings").fetchall()
         raw = {r["key"]: r["value"] for r in rows}
+        cycle_day = clamp_cycle_start_day(raw.get("cycle_start_day"), self.default_cycle_start_day)
+        today_d = ref_date or datetime.now(self.tz).date()
+        active_period = get_active_period_key_for_date(today_d, cycle_day)
+        start_d, end_d, label = compute_cycle_bounds(active_period, cycle_day)
         return {
             "monthly_budget_idr": max(0, int(raw.get("monthly_budget_idr", self.default_budget_idr) or 0)),
+            "cycle_start_day": cycle_day,
+            "active_period_key": active_period,
+            "active_cycle_start_date": start_d.isoformat(),
+            "active_cycle_end_date": end_d.isoformat(),
+            "active_cycle_label": label,
         }
 
     def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
-        if "monthly_budget_idr" in updates:
-            val = max(0, int(updates["monthly_budget_idr"]))
+        to_write: list[tuple[str, str]] = []
+        if "monthly_budget_idr" in updates and updates["monthly_budget_idr"] is not None:
+            raw_budget = updates["monthly_budget_idr"]
+            if isinstance(raw_budget, bool):
+                raise ValueError("Anggaran bulanan harus berupa angka bulat.")
+            val = max(0, int(raw_budget))
+            to_write.append(("monthly_budget_idr", str(val)))
+        if "cycle_start_day" in updates and updates["cycle_start_day"] is not None:
+            cday = validate_cycle_start_day(updates["cycle_start_day"])
+            to_write.append(("cycle_start_day", str(cday)))
+        if to_write:
             with self._atomic_tx() as conn:
-                conn.execute(
-                    "INSERT INTO settings (key, value) VALUES ('monthly_budget_idr', ?) "
-                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                    (str(val),),
-                )
+                for key, val_str in to_write:
+                    conn.execute(
+                        "INSERT INTO settings (key, value) VALUES (?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (key, val_str),
+                    )
         return self.get_settings()
 
-    def get_budgets(self, month_key: str | None = None) -> dict[str, Any]:
-        mkey = validate_month_key(month_key, self.tz)
-        settings = self.get_settings()
+    def get_budgets(self, month_key: str | None = None, ref_date: date | None = None) -> dict[str, Any]:
+        mkey, cycle_day, start_d, end_d, cycle_label = self.resolve_period(month_key, ref_date=ref_date)
+        start_s, end_s = start_d.isoformat(), end_d.isoformat()
+        settings = self.get_settings(ref_date=ref_date)
         monthly_budget = settings["monthly_budget_idr"]
 
         with self._read_conn() as conn:
             total_spent = int(
                 conn.execute(
-                    "SELECT COALESCE(SUM(amount_idr), 0) FROM expenses WHERE month_key = ? AND tx_type = 'expense'",
-                    (mkey,),
+                    """
+                    SELECT COALESCE(SUM(amount_idr), 0)
+                    FROM expenses
+                    WHERE substr(occurred_at, 1, 10) >= ?
+                      AND substr(occurred_at, 1, 10) <= ?
+                      AND tx_type = 'expense'
+                    """,
+                    (start_s, end_s),
                 ).fetchone()[0]
             )
             cat_rows = conn.execute(
@@ -1257,13 +1573,14 @@ class FinanceDB:
                 FROM categories c
                 LEFT JOIN expenses e
                     ON e.category_slug = c.slug
-                    AND e.month_key = ?
+                    AND substr(e.occurred_at, 1, 10) >= ?
+                    AND substr(e.occurred_at, 1, 10) <= ?
                     AND e.tx_type = 'expense'
                 WHERE c.kind = 'expense'
                 GROUP BY c.slug, c.name, c.budget_idr, c.sort_order
                 ORDER BY c.sort_order ASC, c.name ASC
                 """,
-                (mkey,),
+                (start_s, end_s),
             ).fetchall()
 
         categories = []
@@ -1287,6 +1604,10 @@ class FinanceDB:
 
         return {
             "month_key": mkey,
+            "cycle_start_day": cycle_day,
+            "cycle_start_date": start_s,
+            "cycle_end_date": end_s,
+            "cycle_label": cycle_label,
             "monthly_budget_idr": monthly_budget,
             "total_category_budget_idr": total_cat_budget,
             "total_spent_idr": total_spent,
@@ -1336,40 +1657,53 @@ class FinanceDB:
 
         return self.get_budgets(month_key)
 
-    def get_six_month_trends(self, month_key: str | None = None) -> list[dict[str, Any]]:
-        end_mkey = validate_month_key(month_key, self.tz)
+    def get_six_month_trends(self, month_key: str | None = None, ref_date: date | None = None) -> list[dict[str, Any]]:
+        end_mkey, cycle_day, _, _, _ = self.resolve_period(month_key, ref_date=ref_date)
         months = [_shift_month(end_mkey, offset) for offset in range(-5, 1)]
-        placeholders = ",".join("?" for _ in months)
+        bounds = [(m, *compute_cycle_bounds(m, cycle_day)) for m in months]
+        overall_start = bounds[0][1].isoformat()
+        overall_end = bounds[-1][2].isoformat()
+
         with self._read_conn() as conn:
             rows = conn.execute(
-                f"""
+                """
                 SELECT
-                    month_key,
-                    COALESCE(SUM(CASE WHEN tx_type = 'expense' THEN amount_idr ELSE 0 END), 0) AS expense_idr,
-                    COALESCE(SUM(CASE WHEN tx_type = 'income' THEN amount_idr ELSE 0 END), 0) AS income_idr,
-                    COALESCE(SUM(CASE WHEN tx_type = 'expense' THEN 1 ELSE 0 END), 0) AS expense_count,
-                    COUNT(*) AS total_count
+                    substr(occurred_at, 1, 10) AS tx_date,
+                    tx_type,
+                    amount_idr
                 FROM expenses
-                WHERE month_key IN ({placeholders})
-                GROUP BY month_key
+                WHERE substr(occurred_at, 1, 10) >= ?
+                  AND substr(occurred_at, 1, 10) <= ?
                 """,
-                months,
+                (overall_start, overall_end),
             ).fetchall()
-        row_map = {
-            r["month_key"]: (
-                int(r["expense_idr"]),
-                int(r["income_idr"]),
-                int(r["expense_count"]),
-                int(r["total_count"]),
-            )
-            for r in rows
-        }
+
+        buckets: dict[str, list[int]] = {m: [0, 0, 0, 0] for m in months}  # [exp, inc, exp_cnt, tot_cnt]
+        str_bounds = [(m, s.isoformat(), e.isoformat()) for m, s, e, _ in bounds]
+        for r in rows:
+            d_str = str(r["tx_date"])
+            t_type = str(r["tx_type"] or "expense")
+            amt = int(r["amount_idr"])
+            for m, s_str, e_str in str_bounds:
+                if s_str <= d_str <= e_str:
+                    b = buckets[m]
+                    if t_type == "expense":
+                        b[0] += amt
+                        b[2] += 1
+                    elif t_type == "income":
+                        b[1] += amt
+                    b[3] += 1
+                    break
+
         result = []
-        for m in months:
-            exp, inc, exp_cnt, tot_cnt = row_map.get(m, (0, 0, 0, 0))
+        for m, start_d, end_d, label in bounds:
+            exp, inc, exp_cnt, tot_cnt = buckets[m]
             result.append(
                 {
                     "month_key": m,
+                    "cycle_start_date": start_d.isoformat(),
+                    "cycle_end_date": end_d.isoformat(),
+                    "cycle_label": label,
                     "total_idr": exp,
                     "expense_idr": exp,
                     "income_idr": inc,
@@ -1380,21 +1714,25 @@ class FinanceDB:
             )
         return result
 
-    def get_month_summary(self, month_key: str | None = None) -> dict[str, Any]:
-        mkey = validate_month_key(month_key, self.tz)
+    def get_month_summary(self, month_key: str | None = None, ref_date: date | None = None) -> dict[str, Any]:
+        today_date = ref_date or datetime.now(self.tz).date()
+        mkey, cycle_day, start_d, end_d, cycle_label = self.resolve_period(month_key, ref_date=today_date)
+        start_s, end_s = start_d.isoformat(), end_d.isoformat()
+
         prev_mkey = _shift_month(mkey, -1)
-        year, month = (int(x) for x in mkey.split("-"))
-        days_in_month = calendar.monthrange(year, month)[1]
-        today = datetime.now(self.tz)
-        current_mkey = today.strftime("%Y-%m")
-        if mkey == current_mkey:
-            remaining_days = max(1, days_in_month - today.day + 1)
-        elif mkey > current_mkey:
-            remaining_days = days_in_month
+        prev_start_d, prev_end_d, _ = compute_cycle_bounds(prev_mkey, cycle_day)
+        prev_start_s, prev_end_s = prev_start_d.isoformat(), prev_end_d.isoformat()
+
+        active_period_key = get_active_period_key_for_date(today_date, cycle_day)
+        total_cycle_days = (end_d - start_d).days + 1
+        if start_d <= today_date <= end_d:
+            remaining_days = max(1, (end_d - today_date).days + 1)
+        elif today_date < start_d:
+            remaining_days = total_cycle_days
         else:
             remaining_days = 1
 
-        settings = self.get_settings()
+        settings = self.get_settings(ref_date=today_date)
         monthly_budget = settings["monthly_budget_idr"]
 
         with self._read_conn() as conn:
@@ -1411,9 +1749,9 @@ class FinanceDB:
                     COALESCE(SUM(CASE WHEN tx_type = 'expense' AND status = 'confirmed' THEN 1 ELSE 0 END), 0) AS confirmed_count,
                     COALESCE(SUM(CASE WHEN receipt_path != '' THEN 1 ELSE 0 END), 0) AS receipt_count
                 FROM expenses
-                WHERE month_key = ?
+                WHERE substr(occurred_at, 1, 10) >= ? AND substr(occurred_at, 1, 10) <= ?
                 """,
-                (mkey,),
+                (start_s, end_s),
             ).fetchone()
 
             prev_row = conn.execute(
@@ -1422,9 +1760,11 @@ class FinanceDB:
                     COALESCE(SUM(amount_idr), 0) AS total_spent,
                     COUNT(*) AS tx_count
                 FROM expenses
-                WHERE month_key = ? AND tx_type = 'expense'
+                WHERE substr(occurred_at, 1, 10) >= ?
+                  AND substr(occurred_at, 1, 10) <= ?
+                  AND tx_type = 'expense'
                 """,
-                (prev_mkey,),
+                (prev_start_s, prev_end_s),
             ).fetchone()
 
             cat_rows = conn.execute(
@@ -1438,13 +1778,14 @@ class FinanceDB:
                 FROM categories c
                 LEFT JOIN expenses e
                     ON e.category_slug = c.slug
-                    AND e.month_key = ?
+                    AND substr(e.occurred_at, 1, 10) >= ?
+                    AND substr(e.occurred_at, 1, 10) <= ?
                     AND e.tx_type = 'expense'
                 WHERE c.kind = 'expense'
                 GROUP BY c.slug, c.name, c.budget_idr, c.sort_order
                 ORDER BY spent_idr DESC, c.sort_order ASC
                 """,
-                (mkey,),
+                (start_s, end_s),
             ).fetchall()
 
             daily_rows = conn.execute(
@@ -1454,10 +1795,12 @@ class FinanceDB:
                     COALESCE(SUM(amount_idr), 0) AS total_idr,
                     COUNT(*) AS tx_count
                 FROM expenses
-                WHERE month_key = ? AND tx_type = 'expense'
+                WHERE substr(occurred_at, 1, 10) >= ?
+                  AND substr(occurred_at, 1, 10) <= ?
+                  AND tx_type = 'expense'
                 GROUP BY substr(occurred_at, 1, 10)
                 """,
-                (mkey,),
+                (start_s, end_s),
             ).fetchall()
 
         total_spent = int(totals_row["total_spent"])
@@ -1489,10 +1832,11 @@ class FinanceDB:
 
         daily_map = {r["day_date"]: (int(r["total_idr"]), int(r["tx_count"])) for r in daily_rows}
         daily_series = []
-        for day_num in range(1, days_in_month + 1):
-            date_str = f"{mkey}-{day_num:02d}"
+        for offset in range(total_cycle_days):
+            cur_d = start_d + timedelta(days=offset)
+            date_str = cur_d.isoformat()
             amt, cnt = daily_map.get(date_str, (0, 0))
-            daily_series.append({"day": day_num, "date": date_str, "total_idr": amt, "tx_count": cnt})
+            daily_series.append({"day": cur_d.day, "date": date_str, "total_idr": amt, "tx_count": cnt})
 
         categories = []
         for r in cat_rows:
@@ -1515,11 +1859,17 @@ class FinanceDB:
         wallets = self.list_wallets()
         liquid_bal = sum(w["balance_idr"] for w in wallets if w["account_group"] == "liquid")
         invest_bal = sum(w["balance_idr"] for w in wallets if w["account_group"] == "invest")
-        cashflow_6m = self.get_six_month_trends(mkey)
+        cashflow_6m = self.get_six_month_trends(mkey, ref_date=today_date)
 
         return {
             "month_key": mkey,
             "prev_month_key": prev_mkey,
+            "cycle_start_day": cycle_day,
+            "cycle_start_date": start_s,
+            "cycle_end_date": end_s,
+            "cycle_label": cycle_label,
+            "cycle_total_days": total_cycle_days,
+            "active_period_key": active_period_key,
             "total_spent_idr": total_spent,
             "total_expense_idr": total_spent,
             "total_income_idr": total_income,

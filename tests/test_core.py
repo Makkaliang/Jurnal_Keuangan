@@ -15,7 +15,7 @@ class KasRetroCoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        self.db = FinanceDB(self.root / "test.db", default_budget_idr=3_000_000)
+        self.db = FinanceDB(self.root / "test.db", default_budget_idr=3_000_000, default_cycle_start_day=1)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()

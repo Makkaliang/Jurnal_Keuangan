@@ -235,16 +235,30 @@ class TelegramReceiptBot:
             return
 
         if cmd in ("/bulan", "/rekap"):
-            summary = self.db.get_month_summary()
+            req_month = arg.strip() if arg.strip() else None
+            summary = self.db.get_month_summary(req_month)
+            cycle_day = int(summary.get("cycle_start_day", 1) or 1)
+            cycle_label = summary.get("cycle_label", "")
+            header = (
+                f"REKAP SIKLUS {summary['month_key']} ({cycle_label})"
+                if cycle_day > 1 and cycle_label
+                else f"REKAP BULAN {summary['month_key']}" + (f" ({cycle_label})" if cycle_label else "")
+            )
             lines = [
-                f"REKAP BULAN {summary['month_key']}",
-                f"Total Terpakai : {format_idr(summary['total_spent_idr'])}",
-                f"Jumlah Catatan : {summary['tx_count']} (Perlu cek: {summary['needs_review_count']})",
+                header,
+                f"Pengeluaran    : {format_idr(summary['total_spent_idr'])}",
             ]
+            if summary.get("total_income_idr", 0) > 0:
+                lines.append(f"Pemasukan      : {format_idr(summary['total_income_idr'])}")
+            lines.append(
+                f"Jumlah Catatan : {summary['tx_count']} pengeluaran (Perlu cek: {summary['needs_review_count']})"
+            )
             if summary["monthly_budget_idr"] > 0 and summary["remaining_budget_idr"] is not None:
                 lines.append(f"Anggaran       : {format_idr(summary['monthly_budget_idr'])}")
                 lines.append(f"Sisa Anggaran  : {format_idr(summary['remaining_budget_idr'])}")
-                lines.append(f"Batas Harian   : {format_idr(summary['daily_allowance_idr'])} / hari")
+                lines.append(
+                    f"Batas Harian   : {format_idr(summary['daily_allowance_idr'])} / hari ({summary['remaining_days']} hari tersisa)"
+                )
             top_cats = [c for c in summary["categories"] if c["spent_idr"] > 0][:5]
             if top_cats:
                 lines.append("\nKategori Terbesar:")

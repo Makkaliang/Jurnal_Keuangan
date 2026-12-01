@@ -1,3 +1,6 @@
-# Inti aplikasi memakai Python 3 standard library saja (tanpa dependensi eksternal wajib).
-# Pillow bersifat opsional jika nanti ingin menambah pemrosesan gambar lokal.
+# Inti aplikasi memakai Python 3 standard library.
+# Pillow opsional untuk pemrosesan gambar lokal.
+# pypdf + cryptography dipakai untuk membuka e-statement bank PDF berpassword di memori.
 Pillow>=10.2.0
+pypdf>=5.0.0
+cryptography>=42.0.0

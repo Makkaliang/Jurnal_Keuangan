@@ -115,18 +115,28 @@ class Fase1MigrationAndLedgerTests(unittest.TestCase):
         self.assertEqual(wallets[0]["balance_idr"], 0)
         self.assertTrue(wallets[0]["is_default"])
 
-        txs = db.list_transactions(month_key="2026-11")
-        self.assertEqual(len(txs), 2)
-        for tx in txs:
+        # Default Payday Cycle starts on day 25, so 2026-11-26 and 2026-11-27 belong to cycle 2026-12.
+        self.assertEqual(db.get_cycle_start_day(), 25)
+        txs_cycle = db.list_transactions(month_key="2026-12")
+        self.assertEqual(len(txs_cycle), 2)
+        for tx in txs_cycle:
             self.assertEqual(tx["tx_type"], "expense")
             self.assertEqual(tx["wallet_id"], "kas-utama")
 
-        # Existing budgets preserved, income + system categories seeded.
-        budgets = db.get_budgets("2026-11")
-        self.assertEqual(budgets["monthly_budget_idr"], 5_000_000)
-        makan_b = next(c for c in budgets["categories"] if c["slug"] == "makan")
+        budgets_cycle = db.get_budgets("2026-12")
+        self.assertEqual(budgets_cycle["monthly_budget_idr"], 5_000_000)
+        makan_b = next(c for c in budgets_cycle["categories"] if c["slug"] == "makan")
         self.assertEqual(makan_b["budget_idr"], 1_500_000)
         self.assertEqual(makan_b["spent_idr"], 35_000)
+
+        # Switching to calendar month (day 1) immediately places the same legacy rows into 2026-11.
+        db.update_settings({"cycle_start_day": 1})
+        txs_cal = db.list_transactions(month_key="2026-11")
+        self.assertEqual(len(txs_cal), 2)
+        budgets_cal = db.get_budgets("2026-11")
+        makan_cal = next(c for c in budgets_cal["categories"] if c["slug"] == "makan")
+        self.assertEqual(makan_cal["spent_idr"], 35_000)
+        db.update_settings({"cycle_start_day": 25})
 
         income_cats = db.list_categories(kind="income")
         self.assertTrue(any(c["slug"] == "gaji" for c in income_cats))

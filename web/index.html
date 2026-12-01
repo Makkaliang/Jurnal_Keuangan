@@ -1219,6 +1219,136 @@
       display: block;
     }
 
+    /* PDF IMPORT & GUIDE MODALS */
+    .sheet-wide { max-width: 660px; }
+
+    .pdf-dropzone {
+      width: 100%;
+      min-height: 76px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background-color: var(--elevated);
+      border: 1.5px dashed var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+    }
+
+    .pdf-item-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 46dvh;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .pdf-item-card {
+      padding: 12px;
+      border-radius: 16px;
+      background-color: var(--elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: opacity 0.18s ease, border-color 0.18s ease;
+    }
+
+    .pdf-item-card.is-dup {
+      border-color: var(--warn);
+    }
+
+    .pdf-item-card.is-unchecked {
+      opacity: 0.52;
+    }
+
+    .pdf-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pdf-mini-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .pdf-mini-input {
+      width: 100%;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .sheet-footer {
+      padding: 12px 18px 18px;
+      border-top: 1px solid var(--border);
+      background-color: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .guide-card {
+      padding: 13px 14px;
+      border-radius: 16px;
+      background-color: var(--elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12.5px;
+    }
+
+    .guide-card h3 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .guide-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      color: var(--text);
+    }
+
+    .guide-cmd-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    .guide-cmd-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      background-color: var(--surface);
+      font-size: 12px;
+    }
+
+    .guide-cmd-row code {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--highlight);
+      flex-shrink: 0;
+    }
+
     /* TOAST */
     .toast-stack {
       position: fixed;
@@ -1583,6 +1713,22 @@
         </div>
 
         <div>
+          <div class="settings-group-label">Siklus Gajian (Payday Cycle)</div>
+          <div class="settings-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:13px;font-weight:800;">Tanggal Mulai Siklus (1 - 28)</div>
+                <div id="settingsCyclePreview" style="font-size:11px;color:var(--muted);margin-top:2px;">Default tanggal 25 (25 bulan lalu - 24 bulan ini)</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="settingsCycleStartDay" class="select-input font-num" aria-label="Tanggal Mulai Siklus Gajian" style="min-height:40px;"></select>
+              <button id="saveCycleBtn" type="button" class="btn-primary" style="min-height:40px;padding:0 16px;font-size:12.5px;flex-shrink:0;" onclick="saveCycleStartDay()">Simpan</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
             <div class="settings-group-label" style="margin-bottom:0;">Studio Warna (8 Palet Soft)</div>
             <span id="settingsActivePalBadge" class="badge badge-accent">Nordic Sage</span>
@@ -1596,11 +1742,19 @@
         </div>
 
         <div>
-          <div class="settings-group-label">Data &amp; Sesi</div>
+          <div class="settings-group-label">Data, Panduan &amp; Sesi</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
+            <button type="button" class="btn-secondary" onclick="openPdfImportModalFromSettings()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2v6h6M12 18v-6M9.5 14.5L12 12l2.5 2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Impor PDF</span>
+            </button>
             <button type="button" class="btn-secondary" onclick="exportCSV()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3V15M12 15L7.5 10.5M12 15L16.5 10.5M4 19H20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span>Ekspor CSV</span>
+            </button>
+            <button type="button" class="btn-secondary" onclick="openGuideModal()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+              <span>Panduan Penggunaan</span>
             </button>
             <button type="button" class="btn-secondary" style="color:var(--expense);" onclick="logoutSession()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1817,6 +1971,137 @@
     </div>
   </div>
 
+  <!-- MODAL 6: IMPOR MUTASI BANK (PDF) -->
+  <div id="importPdfModal" class="modal-backdrop" onclick="backdropClose(event, 'importPdfModal')">
+    <div class="sheet sheet-wide">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 class="sheet-title">Impor Mutasi Bank (PDF)</h2>
+          <p class="section-sub">Ekstrak e-statement dengan AI, tinjau duplikat, lalu simpan batch</p>
+        </div>
+        <button type="button" class="icon-circle-btn" onclick="closeModal('importPdfModal')" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" hidden onchange="handlePdfFilePicked(event)" />
+
+      <!-- Step 1: Upload & Analisa -->
+      <form id="pdfStepUpload" class="sheet-body" onsubmit="submitPdfParse(event)">
+        <div>
+          <label for="pdfWalletSelect" class="form-label">Dompet Bank Sumber</label>
+          <select id="pdfWalletSelect" class="select-input" required></select>
+        </div>
+
+        <div>
+          <label class="form-label">File Mutasi Rekening (PDF maks 10 MB)</label>
+          <button type="button" class="pdf-dropzone" onclick="document.getElementById('pdfFileInput').click()">
+            <div style="min-width:0;">
+              <div id="pdfDropTitle" style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Pilih file e-statement PDF</div>
+              <div id="pdfDropSub" style="font-size:11px;color:var(--muted);margin-top:2px;">Mendukung BCA, Mandiri, BNI, BRI, Jago, SeaBank, Jenius</div>
+            </div>
+            <span class="badge badge-accent">Pilih PDF</span>
+          </button>
+        </div>
+
+        <div id="pdfPasswordAlert" class="auth-alert auth-alert-warn" hidden>
+          File PDF ini terkunci password. Masukkan password e-statement (mis. tanggal lahir DDMMYYYY sesuai bank) lalu klik Analisa lagi.
+        </div>
+
+        <div id="pdfErrorAlert" class="auth-alert auth-alert-error" hidden></div>
+
+        <div>
+          <label for="pdfPasswordInput" class="form-label">Password PDF (Opsional)</label>
+          <input id="pdfPasswordInput" type="password" class="text-input" autocomplete="off" placeholder="Kosongkan jika PDF tidak dikunci" />
+        </div>
+
+        <div style="padding:10px 12px;border-radius:12px;background:var(--elevated);border:1px solid var(--border);font-size:11.5px;color:var(--muted);">
+          Privasi terjaga: file PDF hanya diproses di memori untuk ekstraksi AI dan tidak pernah disimpan permanen di server.
+        </div>
+
+        <button id="pdfParseBtn" type="submit" class="btn-primary w-full">Analisa Mutasi (AI)</button>
+      </form>
+
+      <!-- Step 2: Review & Batch Save -->
+      <div id="pdfStepReview" class="sheet-body" hidden style="padding-bottom:14px;">
+        <div id="pdfReviewSummary" class="settings-row" style="flex-wrap:wrap;gap:8px;"></div>
+        <div class="chip-row">
+          <button type="button" class="chip-btn" onclick="selectPdfItems('nondup')">Hanya Non-Duplikat</button>
+          <button type="button" class="chip-btn" onclick="selectPdfItems('all')">Pilih Semua</button>
+          <button type="button" class="chip-btn" onclick="selectPdfItems('none')">Batal Pilih</button>
+          <button type="button" class="chip-btn" onclick="resetPdfImportStep()">Ganti File PDF</button>
+        </div>
+        <div id="pdfItemsList" class="pdf-item-list"></div>
+      </div>
+
+      <div id="pdfReviewFooter" class="sheet-footer" hidden>
+        <button id="pdfSaveBatchBtn" type="button" class="btn-primary w-full" onclick="submitPdfBatchImport()">Simpan 0 Transaksi Terpilih</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: PANDUAN PENGGUNAAN (DIBUKA MANUAL DARI PENGATURAN) -->
+  <div id="guideModal" class="modal-backdrop" onclick="backdropClose(event, 'guideModal')">
+    <div class="sheet sheet-wide">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 class="sheet-title">Panduan Penggunaan Mahika</h2>
+          <p class="section-sub">Alur harian, siklus gajian, impor PDF &amp; perintah bot Telegram</p>
+        </div>
+        <button type="button" class="icon-circle-btn" onclick="closeModal('guideModal')" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="guide-card">
+          <h3>1. Alur Cepat Harian &amp; Bulanan</h3>
+          <ol class="guide-list">
+            <li>Buka tab <strong>Dompet</strong> untuk menambahkan rekening bank, e-wallet, atau kas tunai beserta saldo awal sebenarnya.</li>
+            <li>Saat tanggal gajian (mis. tgl 25), catat pemasukan gaji lewat tombol <strong>+ Catat</strong> dengan tipe <strong>Masuk</strong>, lalu alokasikan tabungan/investasi via tipe <strong>Pindah</strong>.</li>
+            <li>Sepanjang bulan, kirim foto struk atau pesan cepat ke <strong>Bot Telegram</strong>. Saldo dompet default terpotong otomatis.</li>
+            <li>Di akhir siklus, unduh e-statement bank dan gunakan <strong>Impor PDF</strong> agar transaksi transfer/admin bank ikut tercatat rapi.</li>
+          </ol>
+        </div>
+
+        <div class="guide-card">
+          <h3>2. Cara Kerja Siklus Gajian (Payday Cycle)</h3>
+          <ul class="guide-list">
+            <li>Default sistem menggunakan <strong>tanggal 25</strong>. Periode <strong>Des 2026</strong> mencakup tanggal <strong>25 Nov - 24 Des</strong>.</li>
+            <li>Begitu kalender memasuki tanggal 25, periode aktif otomatis bergeser ke siklus bulan berikutnya dan kuota harian dihitung hingga akhir siklus.</li>
+            <li>Anda dapat mengubah tanggal mulai siklus (1 sampai 28, atau pilih <strong>1</strong> untuk bulan kalender biasa) kapan saja di menu <strong>Pengaturan</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>3. Scan Struk AI &amp; Impor Mutasi Bank (PDF)</h3>
+          <ul class="guide-list">
+            <li><strong>Scan Struk AI:</strong> Pilih foto struk di form transaksi, Gemini Vision otomatis mengisi merchant, nominal, kategori, dan rincian item. Cek sebentar lalu klik Simpan.</li>
+            <li><strong>Impor Mutasi PDF:</strong> Buka tab <strong>Mutasi</strong> &gt; <strong>Impor PDF</strong> (atau lewat Pengaturan). Jika PDF dikunci bank, masukkan password saat diminta.</li>
+            <li>Baris yang nominal, tipe, dan tanggalnya mirip catatan sebelumnya (termasuk dari Bot Telegram) otomatis ditandai <strong>Duplikat?</strong> dan tidak dicentang agar tidak dobel.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>4. Perintah &amp; Format Cepat Bot Telegram</h3>
+          <div style="font-size:12px;color:var(--muted);">
+            Kirim <strong>foto struk</strong> langsung (boleh tambah caption seperti <code>#makan qris</code>) atau ketik teks cepat seperti <code>35k kopi susu qris #makan</code>.
+          </div>
+          <div class="guide-cmd-list">
+            <div class="guide-cmd-row"><code>/hari</code><span>Ringkasan pengeluaran hari ini</span></div>
+            <div class="guide-cmd-row"><code>/bulan</code><span>Rekap siklus berjalan, sisa anggaran &amp; batas harian</span></div>
+            <div class="guide-cmd-row"><code>/rekap</code><span>Alias untuk /bulan (bisa tambah YYYY-MM)</span></div>
+            <div class="guide-cmd-row"><code>/cari &lt;kata&gt;</code><span>Cari transaksi berdasarkan merchant atau catatan</span></div>
+            <div class="guide-cmd-row"><code>/batal</code><span>Hapus transaksi terakhir yang dikirim &amp; kembalikan saldo</span></div>
+            <div class="guide-cmd-row"><code>/status</code><span>Cek status bot, model Gemini OCR, dan ukuran DB</span></div>
+            <div class="guide-cmd-row"><code>/id</code><span>Lihat Chat ID Telegram untuk whitelist</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
   <script>
@@ -1947,6 +2232,7 @@
       const state = {
         activeTab: 'overview',
         selectedMonth: currentMonthKeyWIB(),
+        monthUserSelected: false,
         paletteId: prefs.paletteId,
         darkMode: prefs.darkMode,
         privacyMode: prefs.privacyMode,
@@ -1956,6 +2242,12 @@
         filters: { search: '', type: 'all', wallet: 'all', category: 'all', status: 'all' },
         loading: false,
         error: '',
+        settings: {
+          monthly_budget_idr: 0,
+          cycle_start_day: 25,
+          active_period_key: currentMonthKeyWIB(),
+          active_cycle_label: '',
+        },
         summary: null,
         wallets: [],
         transactions: [],
@@ -1963,6 +2255,13 @@
         categories: [],
         serverStatus: null,
         scannedItems: [],
+        pdfImport: {
+          file: null,
+          walletId: '',
+          bankName: '',
+          statementPeriod: '',
+          items: [],
+        },
       };
 
       // ---- API CLIENT (Cookie + Bearer Dual Support) ----
@@ -1982,13 +2281,19 @@
         if (resp.status === 401 && path !== '/api/login') {
           SafeStore.remove(TOKEN_KEY);
           showAuthGate();
-          throw new Error('Sesi berakhir. Silakan masuk kembali dengan PIN.');
+          const authErr = new Error('Sesi berakhir. Silakan masuk kembali dengan PIN.');
+          authErr.status = 401;
+          throw authErr;
         }
         const ctype = resp.headers.get('content-type') || '';
         const data = ctype.includes('application/json') ? await resp.json() : await resp.text();
         if (!resp.ok) {
-          const msg = (data && data.error) ? data.error : ('Permintaan gagal (HTTP ' + resp.status + ')');
-          throw new Error(msg);
+          const msg = (data && (data.message || data.error)) ? (data.message || data.error) : ('Permintaan gagal (HTTP ' + resp.status + ')');
+          const reqErr = new Error(msg);
+          reqErr.status = resp.status;
+          reqErr.code = (data && data.error) ? data.error : '';
+          reqErr.payload = data;
+          throw reqErr;
         }
         return data;
       }
@@ -2108,7 +2413,8 @@
       function populateMonthSelect() {
         const sel = document.getElementById('monthSelect');
         if (!sel) return;
-        const opts = buildMonthOptions(currentMonthKeyWIB());
+        const anchor = (state.settings && state.settings.active_period_key) || currentMonthKeyWIB();
+        const opts = buildMonthOptions(anchor);
         if (!opts.some((o) => o.key === state.selectedMonth)) {
           opts.unshift({ key: state.selectedMonth, label: fmtMonthLabel(state.selectedMonth) });
         }
@@ -2121,6 +2427,14 @@
         state.error = '';
         if (!state.summary) renderApp();
         try {
+          const settingsRes = await apiRequest('/api/settings');
+          if (settingsRes && typeof settingsRes === 'object') {
+            state.settings = Object.assign({}, state.settings, settingsRes);
+            if (!state.monthUserSelected && settingsRes.active_period_key) {
+              state.selectedMonth = settingsRes.active_period_key;
+            }
+            populateMonthSelect();
+          }
           const m = encodeURIComponent(state.selectedMonth);
           const [summary, walletsRes, txRes, budgets, catsRes, statusRes] = await Promise.all([
             apiRequest('/api/summary?month=' + m),
@@ -2370,7 +2684,12 @@
           wallets: 'Dompet & Arsip Struk',
         };
         const hSub = document.getElementById('headerSubtitle');
-        if (hSub) hSub.textContent = tabSubMap[state.activeTab] || 'Keuangan Pribadi';
+        if (hSub) {
+          const cycLbl = state.summary && state.summary.cycle_label;
+          hSub.textContent = (cycLbl && state.activeTab !== 'wallets')
+            ? ('Siklus ' + cycLbl)
+            : (tabSubMap[state.activeTab] || 'Keuangan Pribadi');
+        }
 
         document.querySelectorAll('[data-nav]').forEach((el) => el.classList.toggle('active', el.getAttribute('data-nav') === state.activeTab));
         document.querySelectorAll('[data-dock]').forEach((el) => el.classList.toggle('active', el.getAttribute('data-dock') === state.activeTab));
@@ -2448,9 +2767,10 @@
         const s = state.summary;
         const recentTx = state.transactions.slice(0, 6);
 
-        let deltaPill = 'Periode ' + fmtMonthLabel(s.month_key);
+        const cycLabel = s.cycle_label || '';
+        let deltaPill = fmtMonthLabel(s.month_key) + (cycLabel ? (' (' + cycLabel + ')') : '');
         if (s.delta_pct !== null && s.delta_pct !== undefined) {
-          deltaPill = (s.delta_pct > 0 ? '+' : '') + String(s.delta_pct).replace('.', ',') + '% belanja vs ' + fmtMonthShort(s.prev_month_key);
+          deltaPill = (s.delta_pct > 0 ? '+' : '') + String(s.delta_pct).replace('.', ',') + '% vs ' + fmtMonthShort(s.prev_month_key) + (cycLabel ? (' | ' + cycLabel) : '');
         }
 
         const safeDailyTxt = s.daily_allowance_idr !== null && s.daily_allowance_idr !== undefined
@@ -2619,9 +2939,12 @@
 
         return (
           '<div class="section-gap view-anim">' +
-            '<div class="section-head" style="margin-bottom:0;">' +
-              '<div><h2 class="section-title" style="font-size:18px;">Buku Mutasi</h2><p class="section-sub"><span id="txFilteredCount">' + filtered.length + '</span> transaksi ditemukan, ketuk baris untuk detail &amp; struk</p></div>' +
-              '<button type="button" class="btn-secondary" style="min-height:38px;font-size:12px;" onclick="exportCSV()">Ekspor CSV</button>' +
+            '<div class="section-head" style="margin-bottom:0;flex-wrap:wrap;">' +
+              '<div><h2 class="section-title" style="font-size:18px;">Buku Mutasi</h2><p class="section-sub"><span id="txFilteredCount">' + filtered.length + '</span> transaksi' + (state.summary && state.summary.cycle_label ? (' (' + escHtml(state.summary.cycle_label) + ')') : '') + ', ketuk baris untuk detail</p></div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn-primary" style="min-height:38px;padding:0 13px;font-size:12px;" onclick="openPdfImportModal()">Impor PDF</button>' +
+                '<button type="button" class="btn-secondary" style="min-height:38px;font-size:12px;" onclick="exportCSV()">Ekspor CSV</button>' +
+              '</div>' +
             '</div>' +
             '<div class="card card-pad filter-bar">' +
               '<input type="search" id="txSearchInput" class="text-input" placeholder="Cari merchant, catatan, kategori, dompet..." value="' + escHtml(state.filters.search) + '" oninput="handleSearchInput(this.value)" />' +
@@ -2683,7 +3006,7 @@
             '<div class="card card-pad" style="background:var(--hero);color:var(--hero-text);">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
                 '<div>' +
-                  '<div style="font-size:12px;font-weight:700;color:var(--hero-muted);">Anggaran Bulanan Global (' + escHtml(fmtMonthLabel(b.month_key)) + ')</div>' +
+                  '<div style="font-size:12px;font-weight:700;color:var(--hero-muted);">Anggaran Siklus ' + escHtml(fmtMonthLabel(b.month_key)) + (b.cycle_label ? (' (' + escHtml(b.cycle_label) + ')') : '') + '</div>' +
                   '<div class="font-num money-val" style="font-size:22px;font-weight:700;margin-top:3px;">' + fmtRp(spent) + ' <span style="font-size:13px;color:var(--hero-muted);">' + (limit > 0 ? '/ ' + fmtCompactRp(limit) : '(belum dibatasi)') + '</span></div>' +
                 '</div>' +
                 '<button type="button" class="btn-secondary" style="min-height:36px;padding:0 12px;font-size:11.5px;background:var(--hero-sub);color:#FFFFFF;" onclick="openBudgetModal(\'__global__\', \'Anggaran Bulanan Global\', ' + limit + ')">Atur Batas</button>' +
@@ -2830,6 +3153,64 @@
             '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Database SQLite</span><strong class="font-num">v' + (st.schema_version || 2) + ' | ' + Math.round((st.db_size_bytes || 0) / 1024) + ' KB</strong></div>' +
             '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Total Catatan / Struk</span><strong class="font-num">' + st.total_expenses + ' / ' + st.total_receipts + '</strong></div>';
         }
+
+        const cycSel = document.getElementById('settingsCycleStartDay');
+        const cycPrev = document.getElementById('settingsCyclePreview');
+        if (cycSel) {
+          if (!cycSel.options.length) {
+            let optsHtml = '';
+            for (let d = 1; d <= 28; d++) {
+              const suffix = d === 1 ? ' (Bulan Kalender)' : (d === 25 ? ' (Default Gajian)' : '');
+              optsHtml += '<option value="' + d + '">Tanggal ' + d + suffix + '</option>';
+            }
+            cycSel.innerHTML = optsHtml;
+          }
+          const curDay = (state.settings && state.settings.cycle_start_day) || 25;
+          cycSel.value = String(curDay);
+        }
+        if (cycPrev && state.settings) {
+          const actKey = state.settings.active_period_key ? fmtMonthLabel(state.settings.active_period_key) : '';
+          const actLbl = state.settings.active_cycle_label || '';
+          cycPrev.textContent = actLbl
+            ? ('Siklus aktif: ' + actKey + ' (' + actLbl + ')')
+            : ('Mulai tanggal ' + (state.settings.cycle_start_day || 25));
+        }
+      }
+
+      async function saveCycleStartDay() {
+        const sel = document.getElementById('settingsCycleStartDay');
+        const btn = document.getElementById('saveCycleBtn');
+        if (!sel || !btn) return;
+        const day = parseInt(sel.value, 10);
+        if (!day || day < 1 || day > 28) {
+          showToast('Pilih tanggal mulai antara 1 dan 28');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+        try {
+          const updated = await apiRequest('/api/settings', {
+            method: 'PATCH',
+            json: { cycle_start_day: day },
+          });
+          state.settings = Object.assign({}, state.settings, updated);
+          state.monthUserSelected = false;
+          if (updated.active_period_key) state.selectedMonth = updated.active_period_key;
+          populateMonthSelect();
+          renderSettingsPanel();
+          await refreshAll(false);
+          showToast('Siklus gajian diset mulai tanggal ' + day);
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Simpan';
+        }
+      }
+
+      function openGuideModal() {
+        closeModal('settingsModal');
+        openModal('guideModal');
       }
 
       // ---- TOASTS & MODALS ----
@@ -2866,6 +3247,7 @@
 
       function handleMonthChange(val) {
         state.selectedMonth = val;
+        state.monthUserSelected = true;
         state.selectedDonutSlug = null;
         refreshAll(false);
       }
@@ -2996,8 +3378,15 @@
           document.getElementById('txExtraNoteInput').value = tx.notes || '';
         } else {
           document.getElementById('txTypeInput').value = cfg.type || 'expense';
-          const curMonth = currentMonthKeyWIB();
-          document.getElementById('txDateInput').value = state.selectedMonth === curMonth ? todayIsoWIB() : (state.selectedMonth + '-01');
+          const todayStr = todayIsoWIB();
+          const s = state.summary;
+          let defaultDate = todayStr;
+          if (s && s.cycle_start_date && s.cycle_end_date) {
+            if (todayStr < s.cycle_start_date || todayStr > s.cycle_end_date) {
+              defaultDate = s.cycle_start_date;
+            }
+          }
+          document.getElementById('txDateInput').value = defaultDate;
           const defW = state.wallets.find((w) => w.is_default) || state.wallets[0];
           document.getElementById('txAccountInput').value = defW ? defW.id : '';
         }
@@ -3318,6 +3707,298 @@
         }
       }
 
+      // ---- PDF BANK STATEMENT IMPORT ----
+      function openPdfImportModal() {
+        const wSel = document.getElementById('pdfWalletSelect');
+        if (wSel) {
+          const bankFirst = state.wallets.slice().sort((a, b) => {
+            const aBank = a.wallet_type === 'bank' ? 0 : 1;
+            const bBank = b.wallet_type === 'bank' ? 0 : 1;
+            return aBank - bBank;
+          });
+          wSel.innerHTML = bankFirst.map((w) => (
+            '<option value="' + escHtml(w.id) + '">' + escHtml(w.name) + ' (' + escHtml(WALLET_TYPE_LABEL[w.wallet_type] || w.wallet_type) + ')</option>'
+          )).join('');
+          if (bankFirst.length) state.pdfImport.walletId = bankFirst[0].id;
+        }
+        resetPdfImportStep();
+        openModal('importPdfModal');
+      }
+
+      function openPdfImportModalFromSettings() {
+        closeModal('settingsModal');
+        openPdfImportModal();
+      }
+
+      function resetPdfImportStep() {
+        state.pdfImport.file = null;
+        state.pdfImport.items = [];
+        state.pdfImport.bankName = '';
+        state.pdfImport.statementPeriod = '';
+        const inp = document.getElementById('pdfFileInput');
+        if (inp) inp.value = '';
+        const pwd = document.getElementById('pdfPasswordInput');
+        if (pwd) pwd.value = '';
+        const titleEl = document.getElementById('pdfDropTitle');
+        if (titleEl) titleEl.textContent = 'Pilih file e-statement PDF';
+        const subEl = document.getElementById('pdfDropSub');
+        if (subEl) subEl.textContent = 'Mendukung BCA, Mandiri, BNI, BRI, Jago, SeaBank, Jenius';
+        document.getElementById('pdfPasswordAlert').hidden = true;
+        document.getElementById('pdfErrorAlert').hidden = true;
+        document.getElementById('pdfStepUpload').hidden = false;
+        document.getElementById('pdfStepReview').hidden = true;
+        document.getElementById('pdfReviewFooter').hidden = true;
+      }
+
+      function handlePdfFilePicked(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const errAlert = document.getElementById('pdfErrorAlert');
+        errAlert.hidden = true;
+        document.getElementById('pdfPasswordAlert').hidden = true;
+        if (file.size > 10 * 1024 * 1024) {
+          state.pdfImport.file = null;
+          errAlert.textContent = 'Ukuran file melebihi batas 10 MB. Pilih file PDF yang lebih kecil.';
+          errAlert.hidden = false;
+          return;
+        }
+        state.pdfImport.file = file;
+        document.getElementById('pdfDropTitle').textContent = file.name;
+        document.getElementById('pdfDropSub').textContent = (file.size / 1024).toFixed(0) + ' KB siap dianalisa oleh AI';
+      }
+
+      async function submitPdfParse(e) {
+        e.preventDefault();
+        const errAlert = document.getElementById('pdfErrorAlert');
+        const pwdAlert = document.getElementById('pdfPasswordAlert');
+        errAlert.hidden = true;
+        pwdAlert.hidden = true;
+
+        const file = state.pdfImport.file;
+        if (!file) {
+          errAlert.textContent = 'Pilih file PDF mutasi bank terlebih dahulu.';
+          errAlert.hidden = false;
+          return;
+        }
+        const walletId = document.getElementById('pdfWalletSelect').value;
+        const password = document.getElementById('pdfPasswordInput').value || '';
+        const btn = document.getElementById('pdfParseBtn');
+
+        btn.disabled = true;
+        btn.textContent = 'Menganalisa PDF dengan AI...';
+        try {
+          const fd = new FormData();
+          fd.append('file', file);
+          fd.append('wallet_id', walletId);
+          if (password) fd.append('password', password);
+          const res = await apiRequest('/api/import/parse-statement', { method: 'POST', body: fd });
+          const rawItems = res.items || [];
+          if (!rawItems.length) {
+            errAlert.textContent = 'Tidak ditemukan baris transaksi di dalam PDF tersebut.';
+            errAlert.hidden = false;
+            return;
+          }
+          const altWallet = state.wallets.find((w) => w.id !== res.wallet_id);
+          state.pdfImport.walletId = res.wallet_id || walletId;
+          state.pdfImport.bankName = res.bank_name || '';
+          state.pdfImport.statementPeriod = res.statement_period || '';
+          state.pdfImport.items = rawItems.map((it) => ({
+            checked: !it.is_possible_duplicate,
+            date: it.date || todayIsoWIB(),
+            title: it.title || it.merchant || 'Transaksi Bank',
+            amount_idr: Math.round(Number(it.amount_idr) || 0),
+            tx_type: it.tx_type || 'expense',
+            category_slug: it.category_slug || (it.tx_type === 'income' ? 'gaji' : 'lainnya'),
+            to_wallet_id: altWallet ? altWallet.id : '',
+            payment_method: it.payment_method || 'Transfer',
+            notes: it.notes || '',
+            is_possible_duplicate: !!it.is_possible_duplicate,
+            duplicate_hint: it.duplicate_hint || '',
+          }));
+          document.getElementById('pdfStepUpload').hidden = true;
+          document.getElementById('pdfStepReview').hidden = false;
+          document.getElementById('pdfReviewFooter').hidden = false;
+          renderPdfPreviewList();
+        } catch (err) {
+          if (err.status === 422 || err.code === 'pdf_password_required') {
+            pwdAlert.hidden = false;
+            const pwdInp = document.getElementById('pdfPasswordInput');
+            if (pwdInp) { pwdInp.focus(); pwdInp.select(); }
+          } else {
+            errAlert.textContent = err.message || 'Gagal menganalisa file PDF mutasi.';
+            errAlert.hidden = false;
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Analisa Mutasi (AI)';
+        }
+      }
+
+      function updatePdfSaveButtonLabel() {
+        const selectedCount = state.pdfImport.items.filter((it) => it.checked).length;
+        const btn = document.getElementById('pdfSaveBatchBtn');
+        if (btn) {
+          btn.textContent = 'Simpan ' + selectedCount + ' Transaksi Terpilih';
+          btn.disabled = selectedCount === 0;
+        }
+      }
+
+      function renderPdfPreviewList() {
+        const items = state.pdfImport.items || [];
+        const dupCount = items.filter((it) => it.is_possible_duplicate).length;
+        const srcWallet = getWalletById(state.pdfImport.walletId);
+        const sumEl = document.getElementById('pdfReviewSummary');
+        if (sumEl) {
+          sumEl.innerHTML =
+            '<div style="min-width:0;">' +
+              '<div style="font-size:13px;font-weight:800;">' + escHtml(state.pdfImport.bankName || srcWallet.name) + ' | ' + items.length + ' baris</div>' +
+              '<div style="font-size:11px;color:var(--muted);">Dompet: ' + escHtml(srcWallet.name) + (state.pdfImport.statementPeriod ? (' | ' + escHtml(state.pdfImport.statementPeriod)) : '') + '</div>' +
+            '</div>' +
+            (dupCount > 0 ? '<span class="badge badge-warn">' + dupCount + ' potensi duplikat</span>' : '<span class="badge badge-income">Bebas duplikat</span>');
+        }
+
+        const expCats = state.categories.filter((c) => c.kind === 'expense');
+        const incCats = state.categories.filter((c) => c.kind === 'income');
+        const targetWallets = state.wallets.filter((w) => w.id !== state.pdfImport.walletId);
+
+        const listEl = document.getElementById('pdfItemsList');
+        if (listEl) {
+          listEl.innerHTML = items.map((it, idx) => {
+            const catsForType = it.tx_type === 'income' ? incCats : expCats;
+            const catOpts = catsForType.map((c) => (
+              '<option value="' + escHtml(c.slug) + '"' + (it.category_slug === c.slug ? ' selected' : '') + '>' + escHtml(c.name) + '</option>'
+            )).join('');
+            const targetOpts = targetWallets.length
+              ? targetWallets.map((w) => (
+                  '<option value="' + escHtml(w.id) + '"' + (it.to_wallet_id === w.id ? ' selected' : '') + '>' + escHtml(w.name) + '</option>'
+                )).join('')
+              : '<option value="">(Tambah dompet lain dulu)</option>';
+
+            const secondField = it.tx_type === 'transfer'
+              ? '<select class="pdf-mini-input" aria-label="Dompet Tujuan" onchange="updatePdfItemField(' + idx + ', \'to_wallet_id\', this.value, false)">' + targetOpts + '</select>'
+              : '<select class="pdf-mini-input" aria-label="Kategori" onchange="updatePdfItemField(' + idx + ', \'category_slug\', this.value, false)">' + catOpts + '</select>';
+
+            const dupBadge = it.is_possible_duplicate
+              ? '<span class="badge badge-warn" title="' + escHtml(it.duplicate_hint) + '">Duplikat?</span>'
+              : '';
+
+            return (
+              '<div class="pdf-item-card' + (it.is_possible_duplicate ? ' is-dup' : '') + (!it.checked ? ' is-unchecked' : '') + '">' +
+                '<div class="pdf-item-head">' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:800;">' +
+                    '<input type="checkbox"' + (it.checked ? ' checked' : '') + ' onchange="togglePdfItemCheck(' + idx + ', this.checked)" style="width:17px;height:17px;accent-color:var(--accent);" />' +
+                    '<span>Baris #' + (idx + 1) + '</span>' +
+                  '</label>' +
+                  '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                    dupBadge +
+                    '<select class="pdf-mini-input" style="width:auto;min-height:30px;padding:0 8px;font-size:11px;" aria-label="Tipe Transaksi" onchange="updatePdfItemField(' + idx + ', \'tx_type\', this.value, true)">' +
+                      '<option value="expense"' + (it.tx_type === 'expense' ? ' selected' : '') + '>Keluar</option>' +
+                      '<option value="income"' + (it.tx_type === 'income' ? ' selected' : '') + '>Masuk</option>' +
+                      '<option value="transfer"' + (it.tx_type === 'transfer' ? ' selected' : '') + '>Pindah</option>' +
+                    '</select>' +
+                  '</div>' +
+                '</div>' +
+                (it.is_possible_duplicate && it.duplicate_hint ? '<div style="font-size:11px;color:var(--warn);font-weight:700;">' + escHtml(it.duplicate_hint) + '</div>' : '') +
+                '<input type="text" class="pdf-mini-input" value="' + escHtml(it.title) + '" placeholder="Judul / Merchant" oninput="updatePdfItemField(' + idx + ', \'title\', this.value, false)" />' +
+                '<div class="pdf-mini-grid">' +
+                  '<input type="number" class="pdf-mini-input font-num" min="1" step="1" value="' + escHtml(it.amount_idr) + '" aria-label="Nominal" oninput="updatePdfItemField(' + idx + ', \'amount_idr\', this.value, false)" />' +
+                  '<input type="date" class="pdf-mini-input font-num" value="' + escHtml(it.date) + '" aria-label="Tanggal" onchange="updatePdfItemField(' + idx + ', \'date\', this.value, false)" />' +
+                '</div>' +
+                '<div>' + secondField + '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+        updatePdfSaveButtonLabel();
+      }
+
+      function togglePdfItemCheck(idx, checked) {
+        if (!state.pdfImport.items[idx]) return;
+        state.pdfImport.items[idx].checked = !!checked;
+        renderPdfPreviewList();
+      }
+
+      function selectPdfItems(mode) {
+        state.pdfImport.items.forEach((it) => {
+          if (mode === 'all') it.checked = true;
+          else if (mode === 'none') it.checked = false;
+          else if (mode === 'nondup') it.checked = !it.is_possible_duplicate;
+        });
+        renderPdfPreviewList();
+      }
+
+      function updatePdfItemField(idx, field, val, rerender) {
+        const it = state.pdfImport.items[idx];
+        if (!it) return;
+        if (field === 'amount_idr') {
+          it.amount_idr = Math.max(0, Math.round(Number(val) || 0));
+        } else if (field === 'tx_type') {
+          it.tx_type = val;
+          if (val === 'income') {
+            const firstInc = state.categories.find((c) => c.kind === 'income');
+            it.category_slug = firstInc ? firstInc.slug : 'gaji';
+          } else if (val === 'expense') {
+            const firstExp = state.categories.find((c) => c.kind === 'expense');
+            it.category_slug = firstExp ? firstExp.slug : 'lainnya';
+          } else if (val === 'transfer') {
+            it.category_slug = 'transfer';
+            if (!it.to_wallet_id || it.to_wallet_id === state.pdfImport.walletId) {
+              const alt = state.wallets.find((w) => w.id !== state.pdfImport.walletId);
+              it.to_wallet_id = alt ? alt.id : '';
+            }
+          }
+        } else {
+          it[field] = val;
+        }
+        if (rerender) renderPdfPreviewList();
+      }
+
+      async function submitPdfBatchImport() {
+        const chosen = state.pdfImport.items.filter((it) => it.checked);
+        if (!chosen.length) {
+          showToast('Pilih minimal 1 transaksi untuk disimpan');
+          return;
+        }
+        for (let i = 0; i < chosen.length; i++) {
+          const it = chosen[i];
+          if (!it.amount_idr || it.amount_idr <= 0) {
+            showToast('Ada baris terpilih dengan nominal Rp 0');
+            return;
+          }
+          if (it.tx_type === 'transfer' && (!it.to_wallet_id || it.to_wallet_id === state.pdfImport.walletId)) {
+            showToast('Transaksi tipe Pindah memerlukan dompet tujuan yang berbeda');
+            return;
+          }
+        }
+        const btn = document.getElementById('pdfSaveBatchBtn');
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan ' + chosen.length + ' transaksi...';
+        try {
+          const payload = {
+            wallet_id: state.pdfImport.walletId,
+            items: chosen.map((it) => ({
+              tx_type: it.tx_type,
+              title: (it.title || '').trim() || 'Transaksi Bank',
+              amount_idr: it.amount_idr,
+              date: it.date,
+              occurred_at: it.date + 'T12:00:00+07:00',
+              category_slug: it.tx_type === 'transfer' ? 'transfer' : it.category_slug,
+              to_wallet_id: it.tx_type === 'transfer' ? it.to_wallet_id : null,
+              payment_method: it.payment_method || 'Transfer',
+              notes: it.notes || '',
+            })),
+          };
+          const res = await apiRequest('/api/transactions/batch', { method: 'POST', json: payload });
+          closeModal('importPdfModal');
+          await refreshAll(false);
+          showToast((res.created_count || chosen.length) + ' transaksi berhasil diimpor');
+        } catch (err) {
+          showToast(err.message || 'Gagal menyimpan transaksi batch');
+        } finally {
+          updatePdfSaveButtonLabel();
+        }
+      }
+
       // ---- CSV EXPORT ----
       async function exportCSV() {
         try {
@@ -3352,6 +4033,10 @@
         confirmTransaction, editTransactionFromDetail, deleteTransaction,
         openBudgetModal, submitBudgetLimit, openWalletModal, submitWallet,
         deleteActiveWallet, exportCSV,
+        saveCycleStartDay, openGuideModal,
+        openPdfImportModal, openPdfImportModalFromSettings,
+        handlePdfFilePicked, resetPdfImportStep, submitPdfParse,
+        togglePdfItemCheck, selectPdfItems, updatePdfItemField, submitPdfBatchImport,
       });
 
       async function initApp() {

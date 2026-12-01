@@ -17,11 +17,17 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .auth import AuthManager
 from .config import Config, _normalize_origin
 from .db import FinanceDB
-from .receipt_ocr import extract_receipt_with_gemini
+from .receipt_ocr import (
+    MAX_STATEMENT_PDF_BYTES,
+    PdfPasswordRequiredError,
+    extract_bank_statement_with_gemini,
+    extract_receipt_with_gemini,
+)
 
 
 MAX_JSON_BODY = 16 * 1024 * 1024
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+MAX_STATEMENT_MULTIPART_BYTES = 12 * 1024 * 1024
 MAX_LOGIN_BODY = 4096
 
 RECEIPT_REL_RE = re.compile(r"^\d{4}-\d{2}/[A-Za-z0-9_.-]+$")
@@ -42,36 +48,47 @@ STATIC_FILES = {
 }
 
 
-def _parse_multipart_upload(content_type: str, raw_body: bytes) -> tuple[bytes, str, str]:
-    """Parses multipart/form-data without deprecated cgi module. Returns (img_bytes, mime, caption)."""
+def _parse_multipart_form(content_type: str, raw_body: bytes) -> tuple[bytes, str, str, dict[str, str]]:
+    """Parses multipart/form-data without cgi. Returns (file_bytes, filename, mime_type, text_fields)."""
     header = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1", errors="ignore")
     msg = BytesParser(policy=email_policy_default).parsebytes(header + raw_body)
     if not msg.is_multipart():
         raise ValueError("Payload multipart/form-data tidak valid.")
 
-    img_bytes = b""
-    mime_type = "image/jpeg"
-    caption = ""
+    file_bytes = b""
+    file_name = ""
+    mime_type = "application/octet-stream"
+    fields: dict[str, str] = {}
 
     for part in msg.iter_parts():
         field_name = (part.get_param("name", header="content-disposition") or "").strip().lower()
-        filename = part.get_filename()
+        filename = part.get_filename() or ""
         payload = part.get_payload(decode=True) or b""
 
-        if filename or field_name in ("file", "receipt", "image"):
-            if payload and not img_bytes:
-                img_bytes = payload
+        if filename or field_name in ("file", "receipt", "image", "statement", "pdf"):
+            if payload and not file_bytes:
+                file_bytes = payload
+                file_name = filename
                 ctype = (part.get_content_type() or "").lower()
-                if ctype in EXT_MAP:
+                if ctype and ctype != "application/octet-stream":
                     mime_type = ctype
                 elif filename:
                     guessed, _ = mimetypes.guess_type(filename)
-                    if guessed and guessed.lower() in EXT_MAP:
+                    if guessed:
                         mime_type = guessed.lower()
-        elif field_name == "caption":
-            caption = payload.decode("utf-8", errors="replace").strip()
+        elif field_name:
+            fields[field_name] = payload.decode("utf-8", errors="replace").strip()
 
-    return img_bytes, mime_type, caption
+    return file_bytes, file_name, mime_type, fields
+
+
+def _parse_multipart_upload(content_type: str, raw_body: bytes) -> tuple[bytes, str, str]:
+    """Parses multipart/form-data without deprecated cgi module. Returns (img_bytes, mime, caption)."""
+    img_bytes, filename, mime_type, fields = _parse_multipart_form(content_type, raw_body)
+    if mime_type not in EXT_MAP:
+        guessed, _ = mimetypes.guess_type(filename) if filename else (None, None)
+        mime_type = guessed.lower() if (guessed and guessed.lower() in EXT_MAP) else "image/jpeg"
+    return img_bytes, mime_type, fields.get("caption", "")
 
 
 class KasRetroHTTPServer(ThreadingHTTPServer):
@@ -388,7 +405,7 @@ class KasRetroHandler(BaseHTTPRequestHandler):
 
         if path == "/api/export.csv":
             csv_text = self.server.db.export_month_csv(month)
-            mkey = re.sub(r"[^0-9-]", "", month) or "bulan-ini"
+            mkey = re.sub(r"[^0-9-]", "", month) or self.server.db.get_active_period_key()
             self._send_bytes(
                 HTTPStatus.OK,
                 "text/csv; charset=utf-8",
@@ -438,10 +455,32 @@ class KasRetroHandler(BaseHTTPRequestHandler):
             self._handle_scan_receipt()
             return
 
+        if path == "/api/import/parse-statement":
+            self._handle_parse_statement()
+            return
+
         try:
             body = self._read_json_body(MAX_JSON_BODY)
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path == "/api/transactions/batch":
+            items = body.get("items")
+            if not isinstance(items, list) or len(items) == 0:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Daftar transaksi (items) tidak boleh kosong."})
+                return
+            wallet_id = str(body.get("wallet_id", "") or "").strip()
+            try:
+                result = self.server.db.create_transactions_batch(
+                    wallet_id=wallet_id,
+                    items=items,
+                    source="manual",
+                )
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            self._send_json(HTTPStatus.CREATED, result)
             return
 
         if path == "/api/wallets":
@@ -698,6 +737,120 @@ class KasRetroHandler(BaseHTTPRequestHandler):
             },
         )
 
+    def _handle_parse_statement(self) -> None:
+        """Parses an uploaded bank statement PDF strictly in memory via Gemini and checks duplicates."""
+        ctype = self.headers.get("Content-Type", "")
+        try:
+            if ctype.lower().startswith("multipart/form-data"):
+                raw = self._read_raw_body(MAX_STATEMENT_MULTIPART_BYTES)
+                pdf_bytes, _, _, fields = _parse_multipart_form(ctype, raw)
+                wallet_id = fields.get("wallet_id", "").strip()
+                password = fields.get("password", "")
+            else:
+                body = self._read_json_body(MAX_JSON_BODY)
+                b64 = str(body.get("pdf_base64", "") or "")
+                if "," in b64 and b64.startswith("data:"):
+                    b64 = b64.split(",", 1)[1]
+                try:
+                    pdf_bytes = base64.b64decode(b64, validate=True)
+                except Exception:
+                    raise ValueError("Data PDF base64 tidak valid.")
+                wallet_id = str(body.get("wallet_id", "") or "").strip()
+                password = str(body.get("password", "") or "")
+
+            if not pdf_bytes:
+                raise ValueError("File PDF mutasi wajib diunggah.")
+            if len(pdf_bytes) > MAX_STATEMENT_PDF_BYTES:
+                raise ValueError("Ukuran file PDF melebihi batas maksimal 10 MB.")
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        wallets = self.server.db.list_wallets()
+        target_wallet = None
+        if wallet_id:
+            target_wallet = next((w for w in wallets if w["id"] == wallet_id), None)
+            if not target_wallet:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Dompet '{wallet_id}' tidak ditemukan."})
+                return
+        else:
+            target_wallet = next((w for w in wallets if w.get("is_default")), wallets[0] if wallets else None)
+            if not target_wallet:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Belum ada dompet yang tersedia."})
+                return
+
+        categories = self.server.db.list_categories(kind="all")
+        cat_name_map = {c["slug"]: c["name"] for c in categories}
+
+        try:
+            extracted = extract_bank_statement_with_gemini(
+                pdf_bytes=pdf_bytes,
+                categories=categories,
+                api_key=self.server.config.gemini_api_key,
+                model=self.server.config.gemini_model,
+                tz_offset_hours=self.server.config.timezone_offset_hours,
+                password=password,
+            )
+        except PdfPasswordRequiredError:
+            self._send_json(
+                HTTPStatus.UNPROCESSABLE_ENTITY,
+                {
+                    "error": "pdf_password_required",
+                    "message": "PDF terkunci password. Masukkan password e-statement lalu coba lagi.",
+                },
+            )
+            return
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+        finally:
+            # Ensure PDF bytes reference is released immediately; never written to disk.
+            pdf_bytes = b""
+
+        enriched_items = []
+        dup_count = 0
+        for item in extracted.get("items", []):
+            dup = self.server.db.find_possible_duplicate(
+                date_str=item["date"],
+                amount_idr=item["amount_idr"],
+                tx_type=item["tx_type"],
+                wallet_id=target_wallet["id"],
+            )
+            is_dup = dup is not None
+            if is_dup:
+                dup_count += 1
+            dup_hint = (
+                f"Mirip #{dup['id']} ({dup['date']}, {dup['merchant']} via {dup['source']})"
+                if dup
+                else ""
+            )
+            enriched_items.append(
+                {
+                    **item,
+                    "category_name": cat_name_map.get(item["category_slug"], item["category_slug"]),
+                    "is_possible_duplicate": is_dup,
+                    "duplicate_match": dup,
+                    "duplicate_hint": dup_hint,
+                }
+            )
+
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "wallet_id": target_wallet["id"],
+                "wallet_name": target_wallet["name"],
+                "bank_name": extracted.get("bank_name", ""),
+                "statement_period": extracted.get("statement_period", ""),
+                "model": extracted.get("model", ""),
+                "total_extracted": len(enriched_items),
+                "duplicate_count": dup_count,
+                "items": enriched_items,
+            },
+        )
+
     def _handle_update(self) -> None:
         if not self._require_auth():
             return
@@ -793,8 +946,8 @@ class KasRetroHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 updated = self.server.db.update_settings(body)
-            except (TypeError, ValueError):
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Nilai pengaturan tidak valid."})
+            except (TypeError, ValueError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc) or "Nilai pengaturan tidak valid."})
                 return
             self._send_json(HTTPStatus.OK, updated)
             return

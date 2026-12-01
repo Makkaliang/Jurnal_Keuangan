@@ -1,12 +1,20 @@
-"""Receipt OCR with Gemini Vision API and deterministic Indonesian caption fallback."""
+"""Receipt OCR and bank statement PDF extraction via Gemini API with deterministic fallbacks."""
 
 import base64
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+import io
 import json
 import re
 from typing import Any
 import urllib.error
 import urllib.request
+
+
+MAX_STATEMENT_PDF_BYTES = 10 * 1024 * 1024
+
+
+class PdfPasswordRequiredError(ValueError):
+    """Raised when an encrypted bank statement PDF requires a valid password."""
 
 
 CATEGORY_KEYWORDS = {
@@ -330,4 +338,343 @@ def extract_receipt_with_gemini(
         "confidence": conf,
         "status": "needs_review" if needs_review else "confirmed",
         "ocr_engine": "gemini-vision",
+    }
+
+
+def _extract_json_value(raw_text: str) -> Any:
+    text = (raw_text or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.DOTALL).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        for pattern in (r"\{.*\}", r"\[.*\]"):
+            match = re.search(pattern, text, flags=re.DOTALL)
+            if not match:
+                continue
+            try:
+                return json.loads(match.group(0))
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
+def _parse_statement_amount_idr(raw: Any) -> int:
+    """Parses bank statement Rupiah values (handling 150,000.00 and 150.000,00 cleanly)."""
+    if isinstance(raw, bool) or raw is None:
+        return 0
+    if isinstance(raw, (int, float)):
+        return max(0, int(round(abs(raw))))
+    text = str(raw).strip()
+    if not text:
+        return 0
+    cleaned = re.sub(r"(?i)\b(?:rp\.?|idr|db|cr|dr)\b", "", text).strip()
+    cleaned = cleaned.lstrip("+-").strip()
+    if not cleaned:
+        return 0
+    # English/bank format: 150,000.00 or 1,250,000.50
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d{1,2}", cleaned):
+        return int(cleaned.split(".", 1)[0].replace(",", ""))
+    # Indonesian format: 150.000,00 or 1.250.000,50
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d{1,2}", cleaned):
+        return int(cleaned.split(",", 1)[0].replace(".", ""))
+    # Plain decimal: 150000.00 or 150000,00
+    if re.fullmatch(r"\d+\.\d{1,2}", cleaned):
+        return int(round(float(cleaned)))
+    if re.fullmatch(r"\d+,\d{1,2}", cleaned):
+        return int(round(float(cleaned.replace(",", "."))))
+    return parse_indonesian_amount(cleaned)
+
+
+def prepare_pdf_for_gemini(pdf_bytes: bytes, password: str = "") -> bytes:
+    """Validates and decrypts a bank statement PDF strictly in memory (never writes to disk)."""
+    if not pdf_bytes:
+        raise ValueError("File PDF mutasi kosong.")
+    if len(pdf_bytes) > MAX_STATEMENT_PDF_BYTES:
+        raise ValueError("Ukuran file PDF melebihi batas maksimal 10 MB.")
+    if b"%PDF-" not in pdf_bytes[:1024]:
+        raise ValueError("File yang diunggah bukan dokumen PDF yang valid.")
+
+    try:
+        from pypdf import PdfReader, PdfWriter  # type: ignore
+    except ImportError:
+        if re.search(rb"/Encrypt\b", pdf_bytes):
+            raise PdfPasswordRequiredError("pdf_password_required")
+        return pdf_bytes
+
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+    except Exception as exc:
+        raise ValueError(f"File PDF tidak dapat dibaca: {exc}")
+
+    if not reader.is_encrypted:
+        return pdf_bytes
+
+    pwd = password or ""
+    try:
+        decrypt_result = reader.decrypt(pwd)
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "cryptography" in msg or "aes" in msg:
+            raise RuntimeError("Pustaka dekripsi PDF AES (cryptography) belum terpasang di server.")
+        raise PdfPasswordRequiredError("pdf_password_required")
+
+    if not decrypt_result:
+        raise PdfPasswordRequiredError("pdf_password_required")
+
+    try:
+        writer = PdfWriter()
+        for page in reader.pages:
+            writer.add_page(page)
+        out = io.BytesIO()
+        writer.write(out)
+        decrypted_bytes = out.getvalue()
+    except Exception as exc:
+        raise PdfPasswordRequiredError("pdf_password_required") from exc
+
+    if not decrypted_bytes:
+        raise ValueError("Gagal mendekripsi konten file PDF.")
+    return decrypted_bytes
+
+
+def _normalize_statement_date(raw_date: Any, fallback_date: str) -> str:
+    text = str(raw_date or "").strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text[:10]):
+        try:
+            datetime.strptime(text[:10], "%Y-%m-%d")
+            return text[:10]
+        except ValueError:
+            pass
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d %b %Y", "%d %B %Y"):
+        try:
+            return datetime.strptime(text[:20], fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return fallback_date
+
+
+def _normalize_statement_tx_type(raw_type: Any, title: str, notes: str) -> str:
+    val = str(raw_type or "").strip().lower()
+    if val in ("expense", "debit", "db", "dr", "out", "keluar", "pengeluaran"):
+        return "expense"
+    if val in ("income", "credit", "kredit", "cr", "in", "masuk", "pemasukan"):
+        return "income"
+    if val in ("transfer", "pindah", "topup", "top-up", "top up", "mutasi"):
+        return "transfer"
+    combined = f"{title} {notes}".lower()
+    if any(kw in combined for kw in ("topup", "top up", "top-up", "pindah dana")):
+        return "transfer"
+    return "expense"
+
+
+def extract_bank_statement_with_gemini(
+    *,
+    pdf_bytes: bytes,
+    categories: list[dict[str, Any]],
+    api_key: str,
+    model: str,
+    tz_offset_hours: int = 7,
+    password: str = "",
+    fallback_date: str = "",
+) -> dict[str, Any]:
+    """Extracts structured bank statement transactions from a PDF strictly in memory using Gemini."""
+    clean_pdf = prepare_pdf_for_gemini(pdf_bytes, password=password)
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY belum dikonfigurasi di server.")
+
+    tz = timezone(timedelta(hours=tz_offset_hours))
+    now_dt = datetime.now(tz)
+    default_date = fallback_date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fallback_date or "") else now_dt.strftime("%Y-%m-%d")
+    tz_sign = "+" if tz_offset_hours >= 0 else "-"
+    tz_suffix = f"{tz_sign}{abs(int(tz_offset_hours)):02d}:00"
+
+    expense_cats = [c for c in categories if c.get("kind", "expense") == "expense"]
+    income_cats = [c for c in categories if c.get("kind") == "income"]
+    expense_slugs = {c["slug"] for c in expense_cats}
+    income_slugs = {c["slug"] for c in income_cats}
+
+    exp_list = ", ".join(f"{c['slug']} ({c['name']})" for c in expense_cats) or "lainnya (Lainnya)"
+    inc_list = ", ".join(f"{c['slug']} ({c['name']})" for c in income_cats) or "gaji (Gaji)"
+
+    prompt = (
+        "Kamu adalah analis mutasi rekening bank Indonesia (BCA, Mandiri, BNI, BRI, Jago, SeaBank, Jenius, BSI) "
+        "yang sangat akurat.\n"
+        f"Tanggal referensi hari ini: {default_date}.\n"
+        f"Kategori pengeluaran (tx_type='expense'): {exp_list}.\n"
+        f"Kategori pemasukan (tx_type='income'): {inc_list}.\n"
+        "Kategori pindah dana (tx_type='transfer'): transfer.\n\n"
+        "Aturan ekstraksi wajib:\n"
+        "1. Ekstrak SEMUA baris transaksi mutasi yang ada di seluruh halaman PDF secara berurutan.\n"
+        "2. ABAIKAN baris Saldo Awal (Opening Balance), Saldo Akhir (Ending Balance), Total Mutasi Debit/Kredit, dan header/footer halaman.\n"
+        "3. amount_idr wajib bilangan bulat positif IDR tanpa sen (contoh: 150,000.00 atau 150.000,00 menjadi 150000).\n"
+        "4. tx_type: 'expense' untuk Debit / DB / uang keluar, 'income' untuk Kredit / CR / uang masuk, "
+        "'transfer' hanya jika jelas merupakan top-up e-wallet (GoPay/OVO/DANA/ShopeePay) atau pindah dana ke rekening sendiri.\n"
+        "5. Format date wajib YYYY-MM-DD. Jika baris hanya memuat tanggal/bulan (mis. 25/11), ambil tahun dari periode header mutasi.\n"
+        "6. Buat title yang ringkas dan mudah dibaca manusia (nama merchant, pengirim, atau tujuan utama), simpan detail kode/referensi di notes.\n"
+        "7. payment_method salah satu dari: Transfer, QRIS, Debit, E-Wallet, Kredit, Tunai.\n"
+        "8. Kembalikan JSON valid saja tanpa penjelasan atau markdown.\n"
+        "Skema JSON:\n"
+        "{\n"
+        '  "bank_name": "Nama Bank",\n'
+        '  "statement_period": "Periode mutasi",\n'
+        '  "transactions": [\n'
+        "    {\n"
+        '      "date": "2026-11-26",\n'
+        '      "title": "Nama merchant atau keterangan singkat",\n'
+        '      "amount_idr": 150000,\n'
+        '      "tx_type": "expense",\n'
+        '      "category_slug": "makan",\n'
+        '      "payment_method": "QRIS",\n'
+        '      "notes": "Detail mutasi singkat"\n'
+        "    }\n"
+        "  ]\n"
+        "}"
+    )
+
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt},
+                    {
+                        "inlineData": {
+                            "mimeType": "application/pdf",
+                            "data": base64.b64encode(clean_pdf).decode("ascii"),
+                        }
+                    },
+                ]
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.1,
+            "responseMimeType": "application/json",
+        },
+    }
+
+    candidate_models = [model or "gemini-3.5-flash-lite"]
+    if candidate_models[0] != "gemini-3.5-flash-lite":
+        candidate_models.append("gemini-3.5-flash-lite")
+
+    parsed: Any = None
+    used_model = candidate_models[0]
+    last_err = ""
+    for candidate_model in candidate_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            text_out = (
+                body.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+            )
+            parsed = _extract_json_value(text_out)
+            used_model = candidate_model
+            if parsed is not None:
+                break
+            last_err = "Respons AI tidak dapat dibaca sebagai JSON mutasi."
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace").replace("\n", " ")[:240]
+            except Exception:
+                pass
+            last_err = f"Gemini HTTP {exc.code}: {err_body}"
+            if exc.code == 404 and candidate_model != candidate_models[-1]:
+                continue
+            break
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
+            last_err = f"{type(exc).__name__}: {exc}"
+            break
+
+    if parsed is None:
+        raise RuntimeError(last_err or "Gagal menganalisa file PDF mutasi dengan Gemini.")
+
+    if isinstance(parsed, list):
+        raw_items = parsed
+        bank_name = ""
+        statement_period = ""
+    elif isinstance(parsed, dict):
+        raw_items = parsed.get("transactions") or parsed.get("items") or []
+        bank_name = str(parsed.get("bank_name", "") or "").strip()[:80]
+        statement_period = str(parsed.get("statement_period", "") or "").strip()[:80]
+    else:
+        raise RuntimeError("Format JSON mutasi bank dari AI tidak valid.")
+
+    if not isinstance(raw_items, list):
+        raise RuntimeError("Daftar transaksi hasil analisa PDF tidak valid.")
+
+    normalized_items: list[dict[str, Any]] = []
+    for raw in raw_items[:500]:
+        if not isinstance(raw, dict):
+            continue
+        amount_idr = _parse_statement_amount_idr(raw.get("amount_idr", raw.get("amount", 0)))
+        if amount_idr <= 0:
+            continue
+
+        raw_title = str(raw.get("title") or raw.get("merchant") or raw.get("description") or "").strip()
+        notes = str(raw.get("notes") or "").strip()[:300]
+        tx_type = _normalize_statement_tx_type(raw.get("tx_type", raw.get("type")), raw_title, notes)
+
+        date_str = _normalize_statement_date(raw.get("date") or raw.get("occurred_at"), default_date)
+        occurred_at = f"{date_str}T12:00:00{tz_suffix}"
+
+        title = raw_title[:120] or {
+            "expense": "Pengeluaran Bank",
+            "income": "Pemasukan Bank",
+            "transfer": "Pindah Saldo",
+        }[tx_type]
+
+        raw_cat = str(raw.get("category_slug") or raw.get("category") or "").strip().lower()
+        if tx_type == "transfer":
+            cat_slug = "transfer"
+        elif tx_type == "income":
+            if raw_cat in income_slugs:
+                cat_slug = raw_cat
+            elif any(kw in f"{title} {notes}".lower() for kw in ("dividen", "bunga", "kupon", "invest")):
+                cat_slug = "dividen" if "dividen" in income_slugs else (next(iter(income_slugs), "gaji"))
+            elif any(kw in f"{title} {notes}".lower() for kw in ("bonus", "freelance", "project", "proyek")):
+                cat_slug = "freelance" if "freelance" in income_slugs else (next(iter(income_slugs), "gaji"))
+            else:
+                cat_slug = "gaji" if "gaji" in income_slugs else (next(iter(income_slugs), "gaji"))
+        else:
+            if raw_cat in expense_slugs:
+                cat_slug = raw_cat
+            else:
+                cat_slug = infer_category(f"{title} {notes}", expense_cats)
+
+        payment = str(raw.get("payment_method") or "").strip()
+        if payment not in ("QRIS", "Transfer", "E-Wallet", "Debit", "Kredit", "Tunai"):
+            inferred_pay = infer_payment_method(f"{payment} {title} {notes}")
+            payment = "Transfer" if inferred_pay == "Tunai" else inferred_pay
+
+        normalized_items.append(
+            {
+                "date": date_str,
+                "occurred_at": occurred_at,
+                "title": title,
+                "merchant": title,
+                "amount_idr": amount_idr,
+                "tx_type": tx_type,
+                "category_slug": cat_slug,
+                "payment_method": payment,
+                "notes": notes,
+            }
+        )
+
+    return {
+        "bank_name": bank_name,
+        "statement_period": statement_period,
+        "model": used_model,
+        "items": normalized_items,
     }
