@@ -2,6 +2,7 @@
 
 from datetime import date
 import http.client
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -38,9 +39,27 @@ MINIMAL_PDF = (
 FAKE_ENCRYPTED_PDF = (
     b"%PDF-1.4\n"
     b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
-    b"2 0 obj << /Filter /Standard /V 2 /R 3 /Length 128 >> endobj\n"
-    b"trailer << /Size 3 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n"
+    b"2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n"
+    b"3 0 obj << /Filter /Standard /V 2 /R 3 /Length 128 >> endobj\n"
+    b"xref\n0 4\n0000000000 65535 f \n"
+    b"0000000009 00000 n \n0000000058 00000 n \n0000000109 00000 n \n"
+    b"trailer << /Size 4 /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n171\n%%EOF\n"
 )
+
+
+def _make_encrypted_pdf(password: str = "rahasia123") -> tuple[bytes, bool]:
+    """Builds a real password-encrypted PDF via pypdf when installed, else returns fallback bytes."""
+    try:
+        from pypdf import PdfWriter  # type: ignore
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        writer.encrypt(password)
+        buf = io.BytesIO()
+        writer.write(buf)
+        return buf.getvalue(), True
+    except ImportError:
+        return FAKE_ENCRYPTED_PDF, False
 
 
 class PaydayCycleTests(unittest.TestCase):
@@ -287,11 +306,19 @@ class PdfParserAndBatchAPITests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             prepare_pdf_for_gemini(b"not-a-pdf")
+
+        enc_pdf, has_pypdf = _make_encrypted_pdf("rahasia123")
         with self.assertRaises(PdfPasswordRequiredError):
-            prepare_pdf_for_gemini(FAKE_ENCRYPTED_PDF, password="")
+            prepare_pdf_for_gemini(enc_pdf, password="")
+        if has_pypdf:
+            with self.assertRaises(PdfPasswordRequiredError):
+                prepare_pdf_for_gemini(enc_pdf, password="salah")
+            decrypted = prepare_pdf_for_gemini(enc_pdf, password="rahasia123")
+            self.assertTrue(decrypted.startswith(b"%PDF-"))
 
     def test_parse_statement_encrypted_returns_422_password_required(self) -> None:
-        mp_body, mp_ctype = self._build_multipart_pdf(FAKE_ENCRYPTED_PDF, "kas-utama")
+        enc_pdf, _ = _make_encrypted_pdf("rahasia123")
+        mp_body, mp_ctype = self._build_multipart_pdf(enc_pdf, "kas-utama")
         status, body, _ = self._req(
             "POST",
             "/api/import/parse-statement",
