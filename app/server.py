@@ -31,6 +31,7 @@ MAX_STATEMENT_MULTIPART_BYTES = 12 * 1024 * 1024
 MAX_LOGIN_BODY = 4096
 
 RECEIPT_REL_RE = re.compile(r"^\d{4}-\d{2}/[A-Za-z0-9_.-]+$")
+ASSET_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 EXT_MAP = {
     "image/png": ".png",
     "image/webp": ".webp",
@@ -43,6 +44,7 @@ STATIC_FILES = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/mahika": ("mahika.html", "text/html; charset=utf-8"),
     "/mahika.html": ("mahika.html", "text/html; charset=utf-8"),
+    "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
 }
@@ -289,6 +291,35 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Aset '{filename}' tidak ditemukan."})
                 return
             self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes(), cache_control="no-cache")
+            return
+
+        if path == "/favicon.ico":
+            fav_target = self.server.config.web_dir / "assets" / "favicon-32.png"
+            if not fav_target.is_file():
+                fav_target = self.server.config.web_dir / "assets" / "favicon-64.png"
+            if not fav_target.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Favicon tidak ditemukan."})
+                return
+            self._send_bytes(HTTPStatus.OK, "image/png", fav_target.read_bytes(), cache_control="public, max-age=86400")
+            return
+
+        if path.startswith("/assets/"):
+            raw_name = unquote(path[len("/assets/"):])
+            if "/" in raw_name or "\\" in raw_name or ".." in raw_name or not ASSET_NAME_RE.fullmatch(raw_name):
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Aset tidak ditemukan."})
+                return
+            assets_root = (self.server.config.web_dir / "assets").resolve()
+            target = (assets_root / raw_name).resolve()
+            if assets_root not in target.parents or not target.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Aset tidak ditemukan."})
+                return
+            ctype, _ = mimetypes.guess_type(target.name)
+            self._send_bytes(
+                HTTPStatus.OK,
+                ctype or "application/octet-stream",
+                target.read_bytes(),
+                cache_control="public, max-age=86400",
+            )
             return
 
         if path == "/api/health":

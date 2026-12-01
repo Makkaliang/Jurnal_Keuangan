@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/assets/logo-horizontal-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="web/assets/logo-horizontal.png" />
+    <img alt="Mahika Dashboard Keuangan Pribadi" src="web/assets/logo-horizontal.png" width="380" />
+  </picture>
+</p>
+
 # Jurnal Keuangan Mahika (Web + Bot Telegram + AI OCR & PDF Parser)
 
 Sistem pencatatan keuangan pribadi self-hosted yang menggabungkan **Dashboard Web Mahika**, **Bot Telegram** untuk input struk harian secepat kilat, **Gemini AI** (OCR foto struk dan ekstraktor mutasi bank PDF), serta database **SQLite WAL** dengan mekanisme backup otomatis.
@@ -8,7 +16,7 @@ Sistem pencatatan keuangan pribadi self-hosted yang menggabungkan **Dashboard We
 
 | Komponen | Lokasi | Peran |
 |---|---|---|
-| **Web Dashboard Mahika** | `web/index.html` | Single-page web app mobile-first & desktop sidebar dengan 8 tema Soft Dark/Light |
+| **Web Dashboard Mahika** | `web/index.html` | Single-page web app mobile-first & desktop sidebar dengan 9 tema Soft Dark/Light (termasuk Mahika Signature) |
 | **HTTP API Server** | `app/server.py` | Threaded REST API berbasis Python stdlib dengan autentikasi PIN, Cookie HttpOnly, Bearer token, dan CORS |
 | **Bot Telegram** | `app/telegram_bot.py` | Long-polling bot untuk foto struk, input teks cepat, tombol koreksi inline, dan rekap siklus |
 | **AI OCR & PDF Parser** | `app/receipt_ocr.py` | Gemini Vision untuk foto struk + Gemini PDF parser (proses penuh di memori, mendukung PDF berpassword via `pypdf`) |
@@ -61,9 +69,9 @@ Sistem pencatatan keuangan pribadi self-hosted yang menggabungkan **Dashboard We
 - Atur batas pengeluaran global per siklus di tab **Anggaran** untuk mengaktifkan kalkulasi Kuota Harian otomatis.
 - Atur batas masing-masing kategori (`Makan & Minum`, `Transportasi`, `Belanja Harian`, dll.) dengan indikator status `Aman`, `Mendekati` (>=75%), dan `Overbudget` (>100%).
 
-### 8. Ekspor CSV, 8 Tema Soft Dark/Light, Mode Privasi & Panduan
+### 8. Ekspor CSV, 9 Tema Soft Dark/Light, Mode Privasi & Panduan
 - **Ekspor CSV**: Unduh seluruh mutasi siklus aktif dengan proteksi anti-formula-injection (aman dibuka di Excel/Google Sheets).
-- **8 Palet Tema**: Nordic Sage, Dusk Slate, Mocha Velvet, Dusty Lavender, Oceanic Mist, Matcha & Clay, Rosewood Pearl, dan Midnight Denim (masing-masing tersedia versi **Soft Dark** & **Soft Light**).
+- **9 Palet Tema (18 Tampilan)**: Mahika Signature (Navy & Amber Gold resmi), Nordic Sage, Dusk Slate, Mocha Velvet, Dusty Lavender, Oceanic Mist, Matcha & Clay, Rosewood Pearl, dan Midnight Denim (masing-masing tersedia versi **Soft Dark** & **Soft Light**).
 - **Mode Privasi**: Tombol ikon mata di Hero Card atau switch di Pengaturan untuk memburamkan seluruh angka Rupiah saat dibuka di tempat umum.
 - **Panduan Penggunaan**: Tersedia khusus di dalam menu **Pengaturan** dan hanya dibuka saat Anda menekan tombolnya (tidak pernah memunculkan pop-up otomatis di form transaksi).
 

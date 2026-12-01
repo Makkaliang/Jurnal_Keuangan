@@ -206,9 +206,13 @@ class PdfParserAndBatchAPITests(unittest.TestCase):
         self.receipts_dir = self.data_dir / "receipts"
         self.backups_dir = self.data_dir / "backups"
         self.web_dir.mkdir(parents=True)
+        (self.web_dir / "assets").mkdir(parents=True)
         self.receipts_dir.mkdir(parents=True)
         self.backups_dir.mkdir(parents=True)
         (self.web_dir / "index.html").write_text("<html><body>Mahika</body></html>", encoding="utf-8")
+        (self.web_dir / "manifest.json").write_text('{"short_name":"Mahika"}', encoding="utf-8")
+        (self.web_dir / "assets" / "favicon-32.png").write_bytes(b"\x89PNG\r\n\x1a\nFAV32")
+        (self.web_dir / "assets" / "logo-master-dark.png").write_bytes(b"\x89PNG\r\n\x1a\nLOGO")
 
         self.cfg = Config(
             base_dir=self.root,
@@ -276,8 +280,8 @@ class PdfParserAndBatchAPITests(unittest.TestCase):
         conn.close()
         try:
             parsed = json.loads(raw.decode("utf-8")) if raw else {}
-        except json.JSONDecodeError:
-            parsed = {"_raw": raw.decode("utf-8", errors="replace")}
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            parsed = {"_raw_len": len(raw)}
         return resp.status, parsed, resp_headers
 
     def _build_multipart_pdf(self, pdf_bytes: bytes, wallet_id: str, password: str = "") -> tuple[bytes, str]:
@@ -494,6 +498,27 @@ class PdfParserAndBatchAPITests(unittest.TestCase):
         st_ok, set_body, _ = self._req("PATCH", "/api/settings", body={"cycle_start_day": 25})
         self.assertEqual(st_ok, 200)
         self.assertEqual(set_body["cycle_start_day"], 25)
+
+    def test_public_assets_favicon_and_manifest_without_auth(self) -> None:
+        # Must all return 200 without Authorization header or session cookie.
+        st_man, man_body, hdr_man = self._req("GET", "/manifest.json", use_auth=False)
+        self.assertEqual(st_man, 200)
+        self.assertEqual(man_body.get("short_name"), "Mahika")
+        self.assertIn("application/manifest+json", hdr_man.get("content-type", ""))
+
+        st_fav, _, hdr_fav = self._req("GET", "/favicon.ico", use_auth=False)
+        self.assertEqual(st_fav, 200)
+        self.assertIn("image/png", hdr_fav.get("content-type", ""))
+
+        st_logo, _, hdr_logo = self._req("GET", "/assets/logo-master-dark.png", use_auth=False)
+        self.assertEqual(st_logo, 200)
+        self.assertIn("image/png", hdr_logo.get("content-type", ""))
+
+        # Path traversal attempt must return 404.
+        st_trav, _, _ = self._req("GET", "/assets/..%2Findex.html", use_auth=False)
+        self.assertEqual(st_trav, 404)
+        st_sub, _, _ = self._req("GET", "/assets/sub/file.png", use_auth=False)
+        self.assertEqual(st_sub, 404)
 
 
 if __name__ == "__main__":
