@@ -266,6 +266,8 @@ class KasRetroHandler(BaseHTTPRequestHandler):
         if path in STATIC_FILES:
             filename, ctype = STATIC_FILES[path]
             target = self.server.config.web_dir / filename
+            if not target.is_file() and filename == "mahika.html":
+                target = self.server.config.web_dir / "index.html"
             if not target.is_file():
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Aset '{filename}' tidak ditemukan."})
                 return
