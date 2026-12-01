@@ -100,6 +100,7 @@ class Config:
     timezone_offset_hours: int
     public_base_url: str
     cookie_secure: bool
+    gemini_fallback_model: str = "gemini-2.5-flash"
 
     @property
     def tz(self) -> timezone:
@@ -146,6 +147,7 @@ def load_config(base_dir: Path | None = None) -> Config:
         allowed_telegram_ids=_parse_int_set(get("ALLOWED_TELEGRAM_IDS", "")),
         gemini_api_key=get("GEMINI_API_KEY", ""),
         gemini_model=get("GEMINI_MODEL", "gemini-3.5-flash-lite") or "gemini-3.5-flash-lite",
+        gemini_fallback_model=get("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash") or "gemini-2.5-flash",
         default_budget_idr=max(0, _parse_int(get("DEFAULT_BUDGET_IDR", "0"), 0)),
         timezone_offset_hours=_parse_int(get("TIMEZONE_OFFSET_HOURS", "7"), 7),
         public_base_url=get("PUBLIC_BASE_URL", "").rstrip("/"),

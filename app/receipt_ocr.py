@@ -5,16 +5,141 @@ from datetime import datetime, timedelta, timezone
 import io
 import json
 import re
-from typing import Any
+import socket
+import time
+from typing import Any, Callable
 import urllib.error
 import urllib.request
 
 
 MAX_STATEMENT_PDF_BYTES = 10 * 1024 * 1024
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
+GEMINI_RETRY_DELAYS: tuple[float, ...] = (2.0, 4.0, 6.0)
+RETRYABLE_HTTP_CODES = frozenset({429, 500, 502, 503, 504})
 
 
 class PdfPasswordRequiredError(ValueError):
     """Raised when an encrypted bank statement PDF requires a valid password."""
+
+
+class GeminiTemporaryError(RuntimeError):
+    """Raised when Gemini API remains unavailable after retries and model fallback."""
+
+    def __init__(self, message: str, status_code: int = 503) -> None:
+        super().__init__(message)
+        self.status_code = int(status_code)
+
+
+def _friendly_gemini_error(status_code: int | None, *, is_timeout: bool = False) -> str:
+    if is_timeout:
+        return "Koneksi ke AI Gemini habis waktu (timeout). Silakan coba lagi sebentar lagi."
+    if status_code == 503:
+        return "Server AI Gemini sedang padat sementara (503). Silakan coba lagi beberapa saat lagi."
+    if status_code == 429:
+        return "Permintaan AI Gemini sedang penuh (429). Tunggu sebentar lalu coba lagi."
+    if status_code in (500, 502, 504):
+        return "Layanan AI Gemini mengalami gangguan sementara. Silakan coba lagi beberapa saat lagi."
+    if status_code in (401, 403):
+        return "Akses API Gemini ditolak. Periksa kembali GEMINI_API_KEY di server."
+    return "AI Gemini gagal memproses berkas saat ini. Silakan coba lagi."
+
+
+def _build_candidate_models(primary_model: str, fallback_model: str = DEFAULT_GEMINI_FALLBACK_MODEL) -> list[str]:
+    candidates: list[str] = []
+    for raw in [primary_model or "gemini-3.5-flash-lite"] + (fallback_model or "").split(",") + [DEFAULT_GEMINI_FALLBACK_MODEL]:
+        name = raw.strip()
+        if name and name not in candidates:
+            candidates.append(name)
+    return candidates
+
+
+def _call_gemini_json(
+    *,
+    payload: dict[str, Any],
+    api_key: str,
+    primary_model: str,
+    fallback_model: str = DEFAULT_GEMINI_FALLBACK_MODEL,
+    timeout: int = 60,
+    retry_delays: tuple[float, ...] = GEMINI_RETRY_DELAYS,
+    sleep_fn: Callable[[float], None] | None = None,
+) -> tuple[Any, str]:
+    """Calls Gemini generateContent with staged auto-retry (2s, 4s, 6s) and automatic fallback model."""
+    do_sleep = sleep_fn if sleep_fn is not None else time.sleep
+    candidates = _build_candidate_models(primary_model, fallback_model)
+    encoded_body = json.dumps(payload).encode("utf-8")
+    last_status: int | None = None
+    last_timeout = False
+
+    for model_idx, candidate_model in enumerate(candidates):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
+        # Primary model gets full staged retries (2s, 4s, 6s); fallback models get 1 quick retry.
+        delays = retry_delays if model_idx == 0 else retry_delays[:1]
+
+        for attempt in range(len(delays) + 1):
+            req = urllib.request.Request(
+                url,
+                data=encoded_body,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": api_key,
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                text_out = (
+                    body.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                )
+                parsed = _extract_json_value(text_out)
+                if parsed is not None:
+                    return parsed, candidate_model
+                print(f"[OCR WARN] Gemini ({candidate_model}) returned unparseable JSON.", flush=True)
+                last_status = 502
+                break
+            except urllib.error.HTTPError as exc:
+                err_body = ""
+                try:
+                    err_body = exc.read().decode("utf-8", errors="replace").replace("\n", " ")[:220]
+                except Exception:
+                    pass
+                print(
+                    f"[OCR WARN] Gemini ({candidate_model}) HTTP {exc.code} (attempt {attempt + 1}/{len(delays) + 1}): {err_body}",
+                    flush=True,
+                )
+                last_status = exc.code
+                last_timeout = False
+                if exc.code == 404:
+                    break
+                if exc.code in RETRYABLE_HTTP_CODES:
+                    if attempt < len(delays):
+                        do_sleep(delays[attempt])
+                        continue
+                    break
+                raise GeminiTemporaryError(_friendly_gemini_error(exc.code), status_code=exc.code)
+            except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
+                print(
+                    f"[OCR WARN] Gemini ({candidate_model}) {type(exc).__name__} (attempt {attempt + 1}/{len(delays) + 1}): {exc}",
+                    flush=True,
+                )
+                last_timeout = isinstance(exc, (TimeoutError, socket.timeout)) or "timed out" in str(exc).lower()
+                last_status = 504 if last_timeout else 503
+                if attempt < len(delays):
+                    do_sleep(delays[attempt])
+                    continue
+                break
+            except (ValueError, KeyError, IndexError) as exc:
+                print(f"[OCR WARN] Gemini ({candidate_model}) parse error: {exc}", flush=True)
+                last_status = 502
+                break
+
+    raise GeminiTemporaryError(
+        _friendly_gemini_error(last_status, is_timeout=last_timeout),
+        status_code=last_status or 503,
+    )
 
 
 CATEGORY_KEYWORDS = {
@@ -174,8 +299,11 @@ def extract_receipt_with_gemini(
     api_key: str,
     model: str,
     now_iso: str,
+    fallback_model: str = DEFAULT_GEMINI_FALLBACK_MODEL,
+    retry_delays: tuple[float, ...] = GEMINI_RETRY_DELAYS,
+    sleep_fn: Callable[[float], None] | None = None,
 ) -> dict[str, Any]:
-    """Reads a receipt photo using Gemini Vision API with deterministic caption fallback."""
+    """Reads a receipt photo using Gemini Vision API with auto-retry, model fallback, and caption fallback."""
     fallback = parse_caption_expense(caption, categories, now_iso)
     if not api_key or not image_bytes:
         return fallback
@@ -227,54 +355,30 @@ def extract_receipt_with_gemini(
         },
     }
 
-    candidate_models = [model or "gemini-3.5-flash-lite"]
-    if candidate_models[0] != "gemini-3.5-flash-lite":
-        candidate_models.append("gemini-3.5-flash-lite")
-
-    parsed = None
-    used_model = candidate_models[0]
-    for candidate_model in candidate_models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
+    try:
+        parsed_raw, used_model = _call_gemini_json(
+            payload=payload,
+            api_key=api_key,
+            primary_model=model,
+            fallback_model=fallback_model,
+            timeout=60,
+            retry_delays=retry_delays,
+            sleep_fn=sleep_fn,
         )
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            text_out = (
-                body.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "")
-            )
-            parsed = _extract_json_object(text_out)
-            used_model = candidate_model
-            if parsed:
-                break
-            print(f"[OCR WARN] Gemini ({candidate_model}) returned unparseable JSON.", flush=True)
-            return fallback
-        except urllib.error.HTTPError as exc:
-            err_body = ""
-            try:
-                err_body = exc.read().decode("utf-8", errors="replace").replace("\n", " ")[:240]
-            except Exception:
-                pass
-            print(f"[OCR WARN] Gemini ({candidate_model}) HTTP {exc.code}: {err_body}", flush=True)
-            if exc.code == 404 and candidate_model != candidate_models[-1]:
-                continue
-            return fallback
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
-            print(f"[OCR WARN] Gemini ({candidate_model}) {type(exc).__name__}: {exc}", flush=True)
-            return fallback
+    except GeminiTemporaryError as exc:
+        return {
+            **fallback,
+            "ocr_error": str(exc),
+            "ocr_status_code": exc.status_code,
+        }
 
+    parsed = parsed_raw if isinstance(parsed_raw, dict) else None
     if not parsed:
-        return fallback
+        return {
+            **fallback,
+            "ocr_error": "Respons AI tidak dapat dibaca. Silakan coba lagi atau isi manual.",
+            "ocr_status_code": 502,
+        }
 
     raw_amount = parsed.get("amount_idr", 0)
     if isinstance(raw_amount, str):
@@ -338,6 +442,7 @@ def extract_receipt_with_gemini(
         "confidence": conf,
         "status": "needs_review" if needs_review else "confirmed",
         "ocr_engine": "gemini-vision",
+        "model": used_model,
     }
 
 
@@ -476,6 +581,9 @@ def extract_bank_statement_with_gemini(
     tz_offset_hours: int = 7,
     password: str = "",
     fallback_date: str = "",
+    fallback_model: str = DEFAULT_GEMINI_FALLBACK_MODEL,
+    retry_delays: tuple[float, ...] = GEMINI_RETRY_DELAYS,
+    sleep_fn: Callable[[float], None] | None = None,
 ) -> dict[str, Any]:
     """Extracts structured bank statement transactions from a PDF strictly in memory using Gemini."""
     clean_pdf = prepare_pdf_for_gemini(pdf_bytes, password=password)
@@ -551,54 +659,15 @@ def extract_bank_statement_with_gemini(
         },
     }
 
-    candidate_models = [model or "gemini-3.5-flash-lite"]
-    if candidate_models[0] != "gemini-3.5-flash-lite":
-        candidate_models.append("gemini-3.5-flash-lite")
-
-    parsed: Any = None
-    used_model = candidate_models[0]
-    last_err = ""
-    for candidate_model in candidate_models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            text_out = (
-                body.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "")
-            )
-            parsed = _extract_json_value(text_out)
-            used_model = candidate_model
-            if parsed is not None:
-                break
-            last_err = "Respons AI tidak dapat dibaca sebagai JSON mutasi."
-        except urllib.error.HTTPError as exc:
-            err_body = ""
-            try:
-                err_body = exc.read().decode("utf-8", errors="replace").replace("\n", " ")[:240]
-            except Exception:
-                pass
-            last_err = f"Gemini HTTP {exc.code}: {err_body}"
-            if exc.code == 404 and candidate_model != candidate_models[-1]:
-                continue
-            break
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError) as exc:
-            last_err = f"{type(exc).__name__}: {exc}"
-            break
-
-    if parsed is None:
-        raise RuntimeError(last_err or "Gagal menganalisa file PDF mutasi dengan Gemini.")
+    parsed, used_model = _call_gemini_json(
+        payload=payload,
+        api_key=api_key,
+        primary_model=model,
+        fallback_model=fallback_model,
+        timeout=120,
+        retry_delays=retry_delays,
+        sleep_fn=sleep_fn,
+    )
 
     if isinstance(parsed, list):
         raw_items = parsed

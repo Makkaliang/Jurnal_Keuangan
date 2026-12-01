@@ -18,10 +18,14 @@ from app.db import (
     get_active_period_key_for_date,
 )
 from app.receipt_ocr import (
+    GeminiTemporaryError,
     PdfPasswordRequiredError,
     _parse_statement_amount_idr,
+    extract_bank_statement_with_gemini,
+    extract_receipt_with_gemini,
     prepare_pdf_for_gemini,
 )
+import urllib.error
 from app.server import create_server
 from app.telegram_bot import TelegramReceiptBot
 
@@ -519,6 +523,172 @@ class PdfParserAndBatchAPITests(unittest.TestCase):
         self.assertEqual(st_trav, 404)
         st_sub, _, _ = self._req("GET", "/assets/sub/file.png", use_auth=False)
         self.assertEqual(st_sub, 404)
+
+    def test_telegram_photo_processes_in_memory_without_disk_storage(self) -> None:
+        bot = TelegramReceiptBot(self.cfg, self.db)
+        fake_ocr = {
+            "amount_idr": 42_000,
+            "merchant": "Fore Coffee",
+            "category_slug": "makan",
+            "payment_method": "QRIS",
+            "occurred_at": "2026-12-01T11:00:00+07:00",
+            "notes": "Latte",
+            "items": [],
+            "confidence": 0.95,
+            "status": "confirmed",
+            "ocr_engine": "gemini-vision",
+        }
+        with (
+            patch.object(bot, "_send_message", return_value=101),
+            patch.object(bot, "_edit_message"),
+            patch.object(bot, "_download_file", return_value=(b"\xff\xd8\xff\xe0FAKEJPEG", ".jpg")),
+            patch("app.telegram_bot.extract_receipt_with_gemini", return_value=fake_ocr),
+        ):
+            bot._handle_photo_message(12345, 77, "file-1", "image/jpeg", "#makan")
+
+        txs = self.db.list_transactions(month_key="2026-12")
+        self.assertEqual(len(txs), 1)
+        self.assertEqual(txs[0]["merchant"], "Fore Coffee")
+        self.assertEqual(txs[0]["receipt_path"], "")
+        self.assertEqual(list(self.receipts_dir.rglob("*")), [])
+
+    def test_gemini_503_auto_retry_staged_delays_and_fallback_model(self) -> None:
+        cats = self.db.list_categories(kind="all")
+        called_urls: list[str] = []
+        sleeps: list[float] = []
+
+        ok_json = json.dumps(
+            {
+                "bank_name": "BCA",
+                "statement_period": "Des 2026",
+                "transactions": [
+                    {
+                        "date": "2026-12-01",
+                        "title": "Tokopedia",
+                        "amount_idr": 85000,
+                        "tx_type": "expense",
+                        "category_slug": "belanja",
+                        "payment_method": "Transfer",
+                    }
+                ],
+            }
+        )
+
+        class _FakeResp:
+            def __init__(self, text_json: str) -> None:
+                self._raw = json.dumps(
+                    {"candidates": [{"content": {"parts": [{"text": text_json}]}}]}
+                ).encode("utf-8")
+
+            def read(self) -> bytes:
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def _fake_urlopen(req, timeout=60):
+            called_urls.append(req.full_url)
+            # Fail all 4 attempts (1 initial + 3 retries) on primary model with HTTP 503.
+            if "gemini-3.5-flash-lite" in req.full_url:
+                raise urllib.error.HTTPError(
+                    req.full_url, 503, "Service Unavailable", {}, io.BytesIO(b'{"error":{"status":"UNAVAILABLE"}}')
+                )
+            # Succeed on fallback model!
+            return _FakeResp(ok_json)
+
+        with patch("app.receipt_ocr.urllib.request.urlopen", side_effect=_fake_urlopen):
+            res = extract_bank_statement_with_gemini(
+                pdf_bytes=MINIMAL_PDF,
+                categories=cats,
+                api_key="test-key",
+                model="gemini-3.5-flash-lite",
+                fallback_model="gemini-2.5-flash",
+                sleep_fn=sleeps.append,
+            )
+
+        # Primary tried 4 times (1 + 3 retries with delays 2s, 4s, 6s), then fallback succeeded!
+        self.assertEqual(sleeps, [2.0, 4.0, 6.0])
+        self.assertEqual(len(called_urls), 5)
+        self.assertTrue(all("gemini-3.5-flash-lite" in u for u in called_urls[:4]))
+        self.assertIn("gemini-2.5-flash", called_urls[4])
+        self.assertEqual(res["model"], "gemini-2.5-flash")
+        self.assertEqual(len(res["items"]), 1)
+        self.assertEqual(res["items"][0]["amount_idr"], 85_000)
+
+        # Persistent 503 across BOTH primary & fallback returns friendly HTTP 503 message from API.
+        all_503_sleeps: list[float] = []
+
+        def _always_503(req, timeout=60):
+            raise urllib.error.HTTPError(
+                req.full_url, 503, "Service Unavailable", {}, io.BytesIO(b"UNAVAILABLE")
+            )
+
+        mp_body, mp_ctype = self._build_multipart_pdf(MINIMAL_PDF, "kas-utama")
+        with (
+            patch("app.receipt_ocr.urllib.request.urlopen", side_effect=_always_503),
+            patch("app.receipt_ocr.time.sleep", side_effect=all_503_sleeps.append),
+        ):
+            st_pdf, body_pdf, _ = self._req(
+                "POST",
+                "/api/import/parse-statement",
+                body=mp_body,
+                headers={"Content-Type": mp_ctype},
+            )
+            st_ocr, body_ocr, _ = self._req(
+                "POST",
+                "/api/scan-receipt",
+                body={"image_base64": "ZmFrZS1qcGVn", "mime_type": "image/jpeg"},
+            )
+
+        self.assertEqual(st_pdf, 503)
+        self.assertIn("503", body_pdf["error"])
+        self.assertIn("padat", body_pdf["error"].lower())
+        self.assertEqual(st_ocr, 503)
+        self.assertIn("503", body_ocr["error"])
+        # Primary (2,4,6) + fallback (2) for PDF, plus same for OCR.
+        self.assertEqual(all_503_sleeps, [2.0, 4.0, 6.0, 2.0, 2.0, 4.0, 6.0, 2.0])
+
+        # Timeout on attempt 1 recovers on retry #1 after 2s delay without needing fallback.
+        rec_sleeps: list[float] = []
+        rec_calls = {"n": 0}
+        ocr_ok = json.dumps(
+            {
+                "merchant": "Alfamart",
+                "amount_idr": 27000,
+                "occurred_at": "2026-12-01T14:00:00+07:00",
+                "category_slug": "belanja",
+                "payment_method": "QRIS",
+                "items": [],
+                "notes": "Snack",
+                "confidence": 0.9,
+            }
+        )
+
+        def _timeout_then_ok(req, timeout=60):
+            rec_calls["n"] += 1
+            if rec_calls["n"] == 1:
+                raise TimeoutError("timed out")
+            return _FakeResp(ocr_ok)
+
+        with patch("app.receipt_ocr.urllib.request.urlopen", side_effect=_timeout_then_ok):
+            parsed = extract_receipt_with_gemini(
+                image_bytes=b"\xff\xd8\xff\xe0TEST",
+                mime_type="image/jpeg",
+                caption="",
+                categories=self.db.list_categories(kind="expense"),
+                api_key="test-key",
+                model="gemini-3.5-flash-lite",
+                fallback_model="gemini-2.5-flash",
+                now_iso="2026-12-01T14:00:00+07:00",
+                sleep_fn=rec_sleeps.append,
+            )
+        self.assertEqual(rec_sleeps, [2.0])
+        self.assertEqual(parsed["amount_idr"], 27_000)
+        self.assertEqual(parsed["merchant"], "Alfamart")
+        self.assertEqual(parsed["model"], "gemini-3.5-flash-lite")
 
 
 if __name__ == "__main__":

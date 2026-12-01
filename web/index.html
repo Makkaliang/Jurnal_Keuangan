@@ -56,6 +56,7 @@
 
     html {
       scroll-behavior: smooth;
+      scroll-padding-top: 76px;
       font-size: 16px;
     }
 
@@ -320,7 +321,7 @@
       width: 100%;
       max-width: 1040px;
       margin: 0 auto;
-      padding: 16px 16px 112px;
+      padding: 22px 16px 116px;
     }
 
     /* CARDS & BUTTONS */
@@ -430,20 +431,25 @@
     .badge-warn { background-color: var(--warn-soft); color: var(--warn); }
     .badge-accent { background-color: var(--elevated); color: var(--accent); border: 1px solid var(--border); }
 
-    /* HERO CARD */
-    .hero-card {
-      background-color: var(--hero);
-      color: var(--hero-text);
+    /* HERO CARD OPSI 09: LUXURY FINANCIAL PASS */
+    .hero-pass {
+      position: relative;
       border-radius: 26px;
-      padding: 18px;
       border: 1px solid var(--border);
       box-shadow: var(--shadow-card);
       overflow: hidden;
+      background-color: var(--surface);
     }
 
-    .hero-row-1 {
+    .hero-pass-top {
+      background-color: var(--hero);
+      color: var(--hero-text);
+      padding: 18px 18px 16px;
+    }
+
+    .hero-pass-head {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
       gap: 10px;
     }
@@ -451,7 +457,8 @@
     .hero-label-row {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
+      min-width: 0;
     }
 
     .hero-label {
@@ -459,6 +466,7 @@
       font-size: 12.5px;
       font-weight: 700;
       color: var(--hero-muted);
+      white-space: nowrap;
     }
 
     .hero-eye-btn {
@@ -470,87 +478,161 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
     }
 
-    .hero-growth-pill {
+    .hero-delta-pill {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      margin-top: 6px;
+      gap: 4px;
       padding: 4px 10px;
       border-radius: var(--radius-pill);
-      background-color: var(--highlight);
-      color: var(--highlight-text);
+      background-color: var(--hero-sub);
+      border: 1px solid rgba(246, 228, 195, 0.24);
+      color: var(--highlight);
       font-size: 11px;
       font-weight: 800;
-    }
-
-    .hero-coins-wrap {
+      white-space: nowrap;
       flex-shrink: 0;
-      width: 96px;
-      height: 62px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
     }
 
-    .hero-row-2 {
-      margin-top: 8px;
-      margin-bottom: 14px;
+    .hero-pass-main {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .hero-balance-col {
+      min-width: 0;
+      flex: 1;
     }
 
     .hero-amount {
       margin: 0;
       font-size: clamp(1.5rem, 6.4vw, 2.25rem);
       font-weight: 700;
-      line-height: 1.15;
+      line-height: 1.12;
       white-space: nowrap;
       color: var(--hero-text);
     }
 
-    .safe-strip {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 13px;
-      border-radius: 15px;
-      background-color: var(--hero-sub);
-      margin-bottom: 10px;
-    }
-
-    .safe-strip-text {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      font-size: 12px;
+    .hero-cycle-line {
+      margin: 6px 0 0;
+      font-size: 11.5px;
       font-weight: 700;
-      color: var(--hero-text);
+      color: var(--hero-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    .safe-strip-label { color: var(--hero-muted); font-weight: 600; }
+    .hero-spark-btn {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background-color: var(--hero-sub);
+      border: 1px solid rgba(246, 228, 195, 0.16);
+      color: var(--hero-text);
+    }
+
+    .hero-spark-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .hero-spark-caption {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--highlight);
+    }
+
+    /* Ticket Tear Divider (100% solid, notches inherit page var(--bg)) */
+    .hero-tear {
+      position: relative;
+      height: 22px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .hero-tear-top {
+      flex: 1;
+      background-color: var(--hero);
+    }
+
+    .hero-tear-bottom {
+      flex: 1;
+      background-color: var(--surface);
+    }
+
+    .hero-tear-line {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 50%;
+      border-top: 1.5px dashed var(--border);
+      pointer-events: none;
+    }
+
+    .hero-notch {
+      position: absolute;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      margin-top: -11px;
+      border-radius: 50%;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+
+    .hero-notch-left { left: -12px; }
+    .hero-notch-right { right: -12px; }
+
+    /* Bottom Stub */
+    .hero-pass-stub {
+      background-color: var(--surface);
+      color: var(--text);
+      padding: 8px 18px 16px;
+    }
+
+    .hero-stub-trigger {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 16px;
+      background-color: var(--elevated);
+      border: 1px solid var(--border);
+    }
+
+    .hero-stub-trigger:hover {
+      border-color: var(--accent);
+    }
 
     .hero-grid-3 {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
+      width: 100%;
     }
 
     .hero-mini-box {
-      background-color: var(--hero-sub);
-      border-radius: 14px;
-      padding: 9px 10px;
       min-width: 0;
     }
 
     .hero-mini-label {
       font-size: 10.5px;
-      font-weight: 600;
-      color: var(--hero-muted);
+      font-weight: 700;
+      color: var(--muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -563,6 +645,117 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .hero-drawer-cue {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--muted);
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .hero-drawer-cue svg {
+      transition: transform 0.2s ease;
+    }
+
+    .hero-drawer-cue.open svg {
+      transform: rotate(180deg);
+    }
+
+    .hero-drawer {
+      margin-top: 10px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      background-color: var(--elevated);
+      border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      animation: viewFade 0.18s ease-out forwards;
+    }
+
+    .hero-quota-row {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .hero-quota-box {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 15px;
+      background-color: var(--elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      text-align: left;
+    }
+
+    .hero-quota-box:hover {
+      border-color: var(--accent);
+    }
+
+    .hero-quota-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hero-barcode-btn {
+      position: relative;
+      width: 62px;
+      flex-shrink: 0;
+      padding: 8px 6px;
+      border-radius: 15px;
+      background-color: var(--elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      overflow: hidden;
+    }
+
+    .hero-barcode-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .barcode-laser {
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      height: 2.5px;
+      border-radius: 99px;
+      background-color: var(--expense);
+      top: 16%;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .hero-barcode-btn.scanning .barcode-laser,
+    .hero-barcode-btn:hover .barcode-laser {
+      opacity: 1;
+      animation: laserSweep 0.55s ease-in-out infinite;
+    }
+
+    .hero-barcode-label {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--muted);
     }
 
     /* QUICK ACTIONS */
@@ -1430,9 +1623,11 @@
     @keyframes floatMed { 0%, 100% { transform: translateY(0px) rotate(0deg); } 50% { transform: translateY(-7px) rotate(-4deg); } }
     @keyframes twinkle { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
     @keyframes drawLine { from { stroke-dashoffset: 160; } to { stroke-dashoffset: 0; } }
+    @keyframes flowSpark { from { stroke-dashoffset: 42; } to { stroke-dashoffset: 0; } }
+    @keyframes pulseDot { 0%, 100% { opacity: 0.72; r: 4.5; } 50% { opacity: 0.14; r: 8.5; } }
     @keyframes sheetUp { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes viewFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes laserSweep { 0% { top: 8%; } 50% { top: 88%; } 100% { top: 8%; } }
+    @keyframes laserSweep { 0% { top: 12%; } 50% { top: 82%; } 100% { top: 12%; } }
     @keyframes toastPop { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 
     .anim-float-1 { animation: floatSlow 3.1s ease-in-out infinite; }
@@ -1441,7 +1636,20 @@
     .anim-twinkle-1 { transform-box: fill-box; transform-origin: center; animation: twinkle 1.9s ease-in-out infinite; }
     .anim-twinkle-2 { transform-box: fill-box; transform-origin: center; animation: twinkle 2.3s ease-in-out infinite 0.5s; }
     .anim-spark { stroke-dasharray: 160; stroke-dashoffset: 0; animation: drawLine 1.4s ease-out forwards; }
+    .spark-flow-line { stroke-dasharray: 28 14; animation: flowSpark 2.4s linear infinite; }
+    .spark-pulse-ring { animation: pulseDot 1.9s ease-in-out infinite; }
     .view-anim { animation: viewFade 0.2s ease-out forwards; }
+
+    @media (max-width: 767px) {
+      .header-inner { padding: 0 12px; gap: 8px; }
+      .brand-sub { display: none; }
+      .brand-title { font-size: 16px; }
+      .header-actions { gap: 6px; }
+      .month-select { height: 34px; padding: 0 24px 0 10px; font-size: 11.5px; }
+      .settings-trigger-btn, .icon-circle-btn { width: 34px; height: 34px; }
+      .mobile-brand-logo { width: 34px; height: 34px; }
+      .kpi-grid.kpi-grid-3 .kpi-card:last-child { grid-column: 1 / -1; }
+    }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -1462,6 +1670,7 @@
 
     @media (min-width: 768px) {
       .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .kpi-grid.kpi-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .charts-grid { grid-template-columns: 1.35fr 1fr; }
     }
 
@@ -1585,7 +1794,7 @@
         <button type="button" class="sidebar-nav-btn" data-nav="wallets" onclick="switchTab('wallets')">
           <span style="display:flex;align-items:center;gap:10px;">
             <span style="width:9px;height:9px;border-radius:50%;background:var(--income);"></span>
-            <span>Dompet &amp; Struk</span>
+            <span>Dompet</span>
           </span>
           <span id="sidebarReviewCount" class="font-num badge badge-warn" style="display:none;">0</span>
         </button>
@@ -2270,6 +2479,9 @@
         chartMode: prefs.chartMode,
         selectedCashIdx: 5,
         selectedDonutSlug: null,
+        heroDrawerOpen: false,
+        heroSparkMode: 'net',
+        lastHeroBalance: null,
         filters: { search: '', type: 'all', wallet: 'all', category: 'all', status: 'all' },
         loading: false,
         error: '',
@@ -2532,8 +2744,123 @@
         );
       }
 
-      function svgMiniSparkline() {
-        return '<svg width="64" height="22" viewBox="0 0 64 22" fill="none" aria-hidden="true" style="flex-shrink:0;"><path class="anim-spark" d="M4 16L16 11L28 13L42 6L58 4" stroke="var(--highlight)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="58" cy="4" r="3" fill="var(--hero-income)"/></svg>';
+      function svgHeroBarcode() {
+        return (
+          '<svg width="34" height="22" viewBox="0 0 34 22" fill="none" aria-hidden="true">' +
+            '<rect x="1" y="2" width="2" height="18" rx="0.8" fill="currentColor"/>' +
+            '<rect x="5" y="2" width="1.2" height="18" rx="0.6" fill="currentColor"/>' +
+            '<rect x="8" y="2" width="3" height="18" rx="0.8" fill="currentColor"/>' +
+            '<rect x="13" y="2" width="1.5" height="18" rx="0.6" fill="currentColor"/>' +
+            '<rect x="16.5" y="2" width="2.5" height="18" rx="0.8" fill="currentColor"/>' +
+            '<rect x="21" y="2" width="1.2" height="18" rx="0.6" fill="currentColor"/>' +
+            '<rect x="24" y="2" width="3.2" height="18" rx="0.8" fill="currentColor"/>' +
+            '<rect x="29" y="2" width="1.4" height="18" rx="0.6" fill="currentColor"/>' +
+            '<rect x="31.5" y="2" width="1.8" height="18" rx="0.8" fill="currentColor"/>' +
+          '</svg>'
+        );
+      }
+
+      function buildHeroSparklineSVG(summary) {
+        const cf = (summary && summary.cashflow_6m) || [];
+        const mode = state.heroSparkMode || 'net';
+        const modeLabel = mode === 'expense' ? 'Keluar 6B' : mode === 'income' ? 'Masuk 6B' : 'Arus 6B';
+        let values = cf.map((d) => {
+          if (mode === 'expense') return Number(d.expense_idr) || 0;
+          if (mode === 'income') return Number(d.income_idr) || 0;
+          return Number(d.net_idr) || 0;
+        });
+        if (values.length < 2) values = [0, 0, 0, 0, 0, 0];
+
+        const minV = Math.min.apply(null, values);
+        const maxV = Math.max.apply(null, values);
+        const span = maxV - minV;
+        const W = 112, H = 40, padX = 6, padY = 7;
+        const plotW = W - padX * 2, plotH = H - padY * 2;
+        const pts = values.map((v, i) => {
+          const x = padX + (i / Math.max(1, values.length - 1)) * plotW;
+          const norm = span > 0 ? ((v - minV) / span) : 0.45;
+          const y = H - padY - norm * plotH;
+          return { x, y };
+        });
+
+        let pathD = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[Math.max(0, i - 1)];
+          const p1 = pts[i];
+          const p2 = pts[i + 1];
+          const p3 = pts[Math.min(pts.length - 1, i + 2)];
+          const cp1x = p1.x + (p2.x - p0.x) / 6;
+          const cp1y = Math.max(4, Math.min(H - 4, p1.y + (p2.y - p0.y) / 6));
+          const cp2x = p2.x - (p3.x - p1.x) / 6;
+          const cp2y = Math.max(4, Math.min(H - 4, p2.y - (p3.y - p1.y) / 6));
+          pathD += ' C' + cp1x.toFixed(1) + ' ' + cp1y.toFixed(1) + ' ' + cp2x.toFixed(1) + ' ' + cp2y.toFixed(1) + ' ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
+        }
+        const lastPt = pts[pts.length - 1];
+        const strokeColor = mode === 'expense' ? 'var(--hero-expense)' : 'var(--accent)';
+        const dotColor = mode === 'expense' ? 'var(--hero-expense)' : 'var(--hero-income)';
+
+        return (
+          '<button type="button" class="hero-spark-btn" onclick="cycleHeroSparkMode()" title="Ketuk untuk ganti tren: Arus Bersih, Pengeluaran, atau Pemasukan" aria-label="Tren ' + escHtml(modeLabel) + ', ketuk untuk ganti mode">' +
+            '<svg width="112" height="40" viewBox="0 0 112 40" fill="none" aria-hidden="true">' +
+              '<path d="' + pathD + '" stroke="rgba(246, 228, 195, 0.24)" stroke-width="2" stroke-linecap="round" fill="none"/>' +
+              '<path class="spark-flow-line" d="' + pathD + '" stroke="' + strokeColor + '" stroke-width="2.4" stroke-linecap="round" fill="none"/>' +
+              '<circle class="spark-pulse-ring" cx="' + lastPt.x.toFixed(1) + '" cy="' + lastPt.y.toFixed(1) + '" r="5" fill="' + dotColor + '"/>' +
+              '<circle cx="' + lastPt.x.toFixed(1) + '" cy="' + lastPt.y.toFixed(1) + '" r="3.4" fill="' + dotColor + '" stroke="var(--hero)" stroke-width="1.5"/>' +
+            '</svg>' +
+            '<span class="hero-spark-caption">' + escHtml(modeLabel) + '</span>' +
+          '</button>'
+        );
+      }
+
+      function animateHeroCountUp(targetAmount) {
+        const el = document.getElementById('heroBalanceVal');
+        if (!el) return;
+        const target = Math.round(Number(targetAmount) || 0);
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduced || state.lastHeroBalance === target) {
+          el.textContent = fmtRp(target);
+          state.lastHeroBalance = target;
+          return;
+        }
+        const startVal = state.lastHeroBalance === null ? 0 : state.lastHeroBalance;
+        const startTs = performance.now();
+        const duration = 560;
+        state.lastHeroBalance = target;
+        function step(now) {
+          const t = Math.min(1, (now - startTs) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const cur = Math.round(startVal + (target - startVal) * eased);
+          const node = document.getElementById('heroBalanceVal');
+          if (!node) return;
+          node.textContent = fmtRp(cur);
+          if (t < 1) requestAnimationFrame(step);
+          else node.textContent = fmtRp(target);
+        }
+        requestAnimationFrame(step);
+      }
+
+      function toggleHeroDrawer() {
+        state.heroDrawerOpen = !state.heroDrawerOpen;
+        renderApp(true);
+      }
+
+      function cycleHeroSparkMode() {
+        const order = ['net', 'expense', 'income'];
+        const nextIdx = (order.indexOf(state.heroSparkMode) + 1) % order.length;
+        state.heroSparkMode = order[nextIdx];
+        renderApp(true);
+      }
+
+      function triggerHeroBarcodeScan(btnEl) {
+        if (btnEl) {
+          btnEl.classList.add('scanning');
+          setTimeout(() => {
+            btnEl.classList.remove('scanning');
+            openTxModal({ type: 'expense', autoScan: true });
+          }, 260);
+        } else {
+          openTxModal({ type: 'expense', autoScan: true });
+        }
       }
 
       function svgEqBars(isIncome) {
@@ -2733,7 +3060,7 @@
           overview: 'Ringkasan Keuangan',
           transactions: 'Buku Mutasi',
           budget: 'Kontrol Anggaran',
-          wallets: 'Dompet & Arsip Struk',
+          wallets: 'Dompet & Rekening',
         };
         const hSub = document.getElementById('headerSubtitle');
         if (hSub) {
@@ -2767,7 +3094,7 @@
                 '<div style="font-size:13px;font-weight:800;margin-top:3px;color:' + (tgOk ? 'var(--income)' : 'var(--warn)') + ';">' + (tgOk ? 'Bot Aktif' : 'Belum Konfig') + '</div>' +
                 '<div style="font-size:10.5px;color:var(--muted);margin-top:2px;">' + (gmOk ? escHtml(state.serverStatus.gemini_model) : 'OCR Nonaktif') + '</div>' +
               '</div>' +
-              '<span class="badge ' + (tgOk ? 'badge-income' : 'badge-warn') + '">' + (state.serverStatus.total_receipts || 0) + ' Struk</span>' +
+              '<span class="badge ' + (tgOk ? 'badge-income' : 'badge-warn') + '">' + (state.serverStatus.total_expenses || 0) + ' Catatan</span>' +
             '</div>';
         }
       }
@@ -2793,7 +3120,7 @@
               const color = isInc ? 'var(--income)' : isTrf ? 'var(--accent)' : 'var(--expense)';
               const prefix = isInc ? '+' : isTrf ? '' : '-';
               const wLabel = isTrf && t.to_wallet_name ? (t.wallet_name + ' -> ' + t.to_wallet_name) : (t.wallet_name || 'Kas Utama');
-              const receiptTag = t.receipt_url ? ' | Struk' : '';
+              const receiptTag = (t.receipt_path && t.receipt_url) ? ' | Struk' : '';
               const reviewBadge = t.status === 'needs_review' ? '<span class="badge badge-warn">Perlu Cek</span>' : '';
               return (
                 '<button type="button" class="tx-row" onclick="openDetailModal(' + t.id + ')">' +
@@ -2820,16 +3147,59 @@
         const recentTx = state.transactions.slice(0, 6);
 
         const cycLabel = s.cycle_label || '';
-        let deltaPill = fmtMonthLabel(s.month_key) + (cycLabel ? (' (' + cycLabel + ')') : '');
+        const cycleFullLine = fmtMonthLabel(s.month_key) + (cycLabel ? (' \u2022 Siklus ' + cycLabel) : '');
+        let deltaPill = 'Siklus Aktif';
         if (s.delta_pct !== null && s.delta_pct !== undefined) {
-          deltaPill = (s.delta_pct > 0 ? '+' : '') + String(s.delta_pct).replace('.', ',') + '% vs ' + fmtMonthShort(s.prev_month_key) + (cycLabel ? (' | ' + cycLabel) : '');
+          deltaPill = (s.delta_pct > 0 ? '+' : '') + String(s.delta_pct).replace('.', ',') + '% vs ' + fmtMonthShort(s.prev_month_key);
         }
 
-        const safeDailyTxt = s.daily_allowance_idr !== null && s.daily_allowance_idr !== undefined
-          ? fmtRp(s.daily_allowance_idr) + '/hari (' + s.remaining_days + ' hr)'
-          : 'Atur batas anggaran bulanan';
+        const hasBudget = (s.monthly_budget_idr || 0) > 0;
+        const usedPct = hasBudget ? Math.round((s.total_spent_idr / s.monthly_budget_idr) * 100) : 0;
+        const barW = Math.min(100, usedPct);
+        const barColor = usedPct > 100 ? 'var(--expense)' : usedPct >= 75 ? 'var(--warn)' : 'var(--income)';
+        const barBadgeCls = usedPct > 100 ? 'badge-expense' : usedPct >= 75 ? 'badge-warn' : 'badge-income';
+        const budgetPct = hasBudget ? (usedPct + '% anggaran') : 'Belum dibatasi';
 
-        const budgetPct = s.monthly_budget_idr > 0 ? Math.round((s.total_spent_idr / s.monthly_budget_idr) * 100) + '% anggaran' : 'Belum dibatasi';
+        const quotaBoxInner = hasBudget
+          ? (
+              '<div class="hero-quota-top">' +
+                '<span style="font-size:11px;font-weight:800;color:var(--muted);">Kuota Harian</span>' +
+                '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+                  '<span style="font-size:10.5px;font-weight:700;color:var(--muted);">' + s.remaining_days + ' hari tersisa</span>' +
+                  '<span class="badge ' + barBadgeCls + '">' + usedPct + '%</span>' +
+                '</span>' +
+              '</div>' +
+              '<div class="font-num money-val" style="font-size:14px;font-weight:700;color:var(--text);">' + fmtRp(s.daily_allowance_idr || 0) + '<span style="font-size:11px;color:var(--muted);font-weight:600;">/hari</span></div>' +
+              '<div class="progress-track" style="height:6px;background:var(--surface);"><div class="progress-fill" style="width:' + barW + '%;background:' + barColor + ';"></div></div>'
+            )
+          : (
+              '<div class="hero-quota-top">' +
+                '<span style="font-size:11px;font-weight:800;color:var(--muted);">Kuota Harian</span>' +
+                '<span class="badge badge-accent">Belum diatur</span>' +
+              '</div>' +
+              '<div style="font-size:12px;font-weight:700;color:var(--text);">Atur batas anggaran siklus untuk aktifkan kuota harian</div>'
+            );
+
+        const drawerHtml = state.heroDrawerOpen
+          ? (
+              '<div class="hero-drawer">' +
+                '<div class="hero-mini-box"><div class="hero-mini-label">Pemasukan</div><div class="hero-mini-val font-num money-val" style="color:var(--income);">' + fmtCompactRp(s.total_income_idr) + '</div></div>' +
+                '<div class="hero-mini-box"><div class="hero-mini-label">Pengeluaran</div><div class="hero-mini-val font-num money-val" style="color:var(--expense);">' + fmtCompactRp(s.total_spent_idr) + '</div></div>' +
+                '<div class="hero-mini-box"><div class="hero-mini-label">Rasio Tabungan</div><div class="hero-mini-val font-num" style="color:var(--accent);">' + Math.round(s.saving_ratio_pct) + '%</div></div>' +
+              '</div>'
+            )
+          : '';
+
+        const showReviewCard = (s.needs_review_count || 0) > 0;
+        const reviewCardHtml = showReviewCard
+          ? (
+              '<button type="button" class="kpi-card" onclick="openNeedsReviewFilter()">' +
+                '<div class="kpi-top"><span class="kpi-label">Perlu Tinjau</span><span class="badge badge-warn">Cek</span></div>' +
+                '<div class="kpi-val font-num">' + s.needs_review_count + ' Catatan</div>' +
+                '<div class="kpi-sub"><span class="badge badge-accent">Ketuk untuk konfirmasi</span></div>' +
+              '</button>'
+            )
+          : '';
 
         const walletCards = state.wallets.map((w) => (
           '<button type="button" class="wallet-card" onclick="openWalletMutasi(\'' + escHtml(w.id) + '\')">' +
@@ -2851,32 +3221,58 @@
 
         return (
           '<div class="section-gap view-anim">' +
-            '<section class="hero-card">' +
-              '<div class="hero-row-1">' +
-                '<div>' +
+            '<section class="hero-pass" aria-label="Ringkasan Saldo Dompet">' +
+              '<div class="hero-pass-top">' +
+                '<div class="hero-pass-head">' +
                   '<div class="hero-label-row">' +
                     '<p class="hero-label">Total Saldo Dompet</p>' +
                     '<button type="button" class="hero-eye-btn" onclick="togglePrivacyMode()" aria-label="Sembunyikan atau tampilkan angka">' + svgEyeIcon(state.privacyMode) + '</button>' +
                   '</div>' +
-                  '<span class="hero-growth-pill">' + escHtml(deltaPill) + '</span>' +
+                  '<span class="hero-delta-pill">' + escHtml(deltaPill) + '</span>' +
                 '</div>' +
-                '<div class="hero-coins-wrap">' + svgHeroCoins() + '</div>' +
+
+                '<div class="hero-pass-main">' +
+                  '<div class="hero-balance-col">' +
+                    '<p id="heroBalanceVal" class="hero-amount font-num money-val">' + fmtRp(s.total_balance_idr) + '</p>' +
+                    '<p class="hero-cycle-line">' + escHtml(cycleFullLine) + '</p>' +
+                  '</div>' +
+                  buildHeroSparklineSVG(s) +
+                '</div>' +
               '</div>' +
 
-              '<div class="hero-row-2"><p class="hero-amount font-num money-val">' + fmtRp(s.total_balance_idr) + '</p></div>' +
-
-              '<div class="safe-strip">' +
-                '<div class="safe-strip-text">' +
-                  '<span class="safe-strip-label">Kuota Harian:</span>' +
-                  '<span class="font-num money-val" style="color:var(--highlight);">' + escHtml(safeDailyTxt) + '</span>' +
-                '</div>' +
-                svgMiniSparkline() +
+              '<div class="hero-tear" aria-hidden="true">' +
+                '<div class="hero-tear-top"></div>' +
+                '<div class="hero-tear-bottom"></div>' +
+                '<div class="hero-tear-line"></div>' +
+                '<div class="hero-notch hero-notch-left"></div>' +
+                '<div class="hero-notch hero-notch-right"></div>' +
               '</div>' +
 
-              '<div class="hero-grid-3">' +
-                '<div class="hero-mini-box"><div class="hero-mini-label">Aset Likuid</div><div class="hero-mini-val font-num money-val" style="color:var(--hero-text);">' + fmtCompactRp(s.liquid_balance_idr) + '</div></div>' +
-                '<div class="hero-mini-box"><div class="hero-mini-label">Investasi</div><div class="hero-mini-val font-num money-val" style="color:var(--hero-income);">' + fmtCompactRp(s.invest_balance_idr) + '</div></div>' +
-                '<div class="hero-mini-box"><div class="hero-mini-label">Arus Bersih</div><div class="hero-mini-val font-num money-val" style="color:' + (s.net_cashflow_idr >= 0 ? 'var(--hero-income)' : 'var(--hero-expense)') + ';">' + (s.net_cashflow_idr >= 0 ? '+' : '') + fmtCompactRp(s.net_cashflow_idr) + '</div></div>' +
+              '<div class="hero-pass-stub">' +
+                '<button type="button" class="hero-stub-trigger" onclick="toggleHeroDrawer()" aria-expanded="' + (state.heroDrawerOpen ? 'true' : 'false') + '">' +
+                  '<div class="hero-grid-3">' +
+                    '<div class="hero-mini-box"><div class="hero-mini-label">Aset Likuid</div><div class="hero-mini-val font-num money-val" style="color:var(--text);">' + fmtCompactRp(s.liquid_balance_idr) + '</div></div>' +
+                    '<div class="hero-mini-box"><div class="hero-mini-label">Investasi</div><div class="hero-mini-val font-num money-val" style="color:var(--income);">' + fmtCompactRp(s.invest_balance_idr) + '</div></div>' +
+                    '<div class="hero-mini-box"><div class="hero-mini-label">Arus Bersih</div><div class="hero-mini-val font-num money-val" style="color:' + (s.net_cashflow_idr >= 0 ? 'var(--income)' : 'var(--expense)') + ';">' + (s.net_cashflow_idr >= 0 ? '+' : '') + fmtCompactRp(s.net_cashflow_idr) + '</div></div>' +
+                  '</div>' +
+                  '<div class="hero-drawer-cue' + (state.heroDrawerOpen ? ' open' : '') + '">' +
+                    '<span>' + (state.heroDrawerOpen ? 'Tutup rincian siklus' : 'Ketuk untuk rincian siklus') + '</span>' +
+                    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+                  '</div>' +
+                '</button>' +
+
+                drawerHtml +
+
+                '<div class="hero-quota-row">' +
+                  '<button type="button" class="hero-quota-box" onclick="openBudgetModal(\'__global__\', \'Anggaran Bulanan Global\', ' + (s.monthly_budget_idr || 0) + ')">' +
+                    quotaBoxInner +
+                  '</button>' +
+                  '<button type="button" class="hero-barcode-btn" onclick="triggerHeroBarcodeScan(this)" title="Scan Struk AI" aria-label="Buka Scan Struk AI">' +
+                    '<span class="barcode-laser" aria-hidden="true"></span>' +
+                    svgHeroBarcode() +
+                    '<span class="hero-barcode-label">SCAN</span>' +
+                  '</button>' +
+                '</div>' +
               '</div>' +
             '</section>' +
 
@@ -2899,7 +3295,7 @@
               '</button>' +
             '</section>' +
 
-            '<section class="kpi-grid">' +
+            '<section class="kpi-grid' + (showReviewCard ? '' : ' kpi-grid-3') + '">' +
               '<div class="kpi-card">' +
                 '<div class="kpi-top"><span class="kpi-label">Pemasukan</span>' + svgEqBars(true) + '</div>' +
                 '<div class="kpi-val font-num money-val" style="color:var(--income);">' + fmtRp(s.total_income_idr) + '</div>' +
@@ -2915,11 +3311,7 @@
                 '<div class="kpi-val font-num">' + Math.round(s.saving_ratio_pct) + '%</div>' +
                 '<div class="kpi-sub"><span class="badge badge-accent">' + (s.total_income_idr > 0 ? 'Dari pemasukan' : 'Catat pemasukan') + '</span></div>' +
               '</div>' +
-              '<button type="button" class="kpi-card" onclick="openNeedsReviewFilter()">' +
-                '<div class="kpi-top"><span class="kpi-label">Perlu Cek Struk</span><span class="badge ' + (s.needs_review_count > 0 ? 'badge-warn' : 'badge-income') + '">' + (s.needs_review_count > 0 ? 'Tinjau' : 'Bersih') + '</span></div>' +
-                '<div class="kpi-val font-num">' + s.needs_review_count + ' Struk</div>' +
-                '<div class="kpi-sub"><span class="badge badge-accent">' + s.receipt_count + ' foto arsip</span></div>' +
-              '</button>' +
+              reviewCardHtml +
             '</section>' +
 
             '<section>' +
@@ -3095,20 +3487,6 @@
           '</div>'
         )).join('');
 
-        const receipts = state.transactions.filter((t) => !!t.receipt_url);
-        const receiptHtml = !receipts.length
-          ? '<div class="card card-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">Belum ada arsip foto struk pada ' + escHtml(fmtMonthLabel(state.selectedMonth)) + '. Kirim foto ke bot Telegram atau gunakan tombol Scan AI.</div>'
-          : '<div class="receipts-grid">' + receipts.map((t) => (
-              '<button type="button" class="receipt-tile" onclick="openDetailModal(' + t.id + ')">' +
-                '<img class="receipt-thumb" src="' + escHtml(API_BASE + t.receipt_url) + '" alt="Struk ' + escHtml(t.merchant) + '" loading="lazy" />' +
-                '<div class="receipt-tile-meta">' +
-                  '<div class="tx-title" style="font-size:12.5px;">' + escHtml(t.merchant) + '</div>' +
-                  '<div class="font-num money-val" style="font-size:12px;font-weight:700;color:var(--expense);">' + fmtRp(t.amount_idr) + '</div>' +
-                  '<div class="tx-meta">' + fmtDateLabel(t.date) + '</div>' +
-                '</div>' +
-              '</button>'
-            )).join('') + '</div>';
-
         return (
           '<div class="section-gap view-anim">' +
             '<div class="card card-pad">' +
@@ -3133,19 +3511,11 @@
               '</div>' +
               '<div class="tx-list-card">' + walletRows + '</div>' +
             '</section>' +
-
-            '<section>' +
-              '<div class="section-head">' +
-                '<div><h2 class="section-title">Arsip Foto Struk (' + receipts.length + ')</h2><p class="section-sub">Bukti foto dari Bot Telegram dan Scan AI Web</p></div>' +
-                '<button type="button" class="btn-secondary" style="min-height:38px;font-size:12px;" onclick="openTxModal({ type: \'expense\', autoScan: true })">+ Scan Struk</button>' +
-              '</div>' +
-              receiptHtml +
-            '</section>' +
           '</div>'
         );
       }
 
-      function renderApp() {
+      function renderApp(skipAnim) {
         syncChrome();
         const main = document.getElementById('mainContent');
         if (!main) return;
@@ -3162,10 +3532,17 @@
           main.innerHTML = '<div class="card card-pad" style="text-align:center;padding:36px 16px;color:var(--muted);font-weight:700;">Memuat data buku kas dari server...</div>';
           return;
         }
-        if (state.activeTab === 'overview') main.innerHTML = renderOverview();
+        if (state.activeTab === 'overview') {
+          main.innerHTML = renderOverview();
+          animateHeroCountUp(state.summary.total_balance_idr);
+        }
         else if (state.activeTab === 'transactions') main.innerHTML = renderTransactions();
         else if (state.activeTab === 'budget') main.innerHTML = renderBudget();
         else main.innerHTML = renderWalletsAndReceipts();
+        if (skipAnim) {
+          const animEl = main.querySelector('.view-anim');
+          if (animEl) animEl.classList.remove('view-anim');
+        }
       }
 
       // ---- SETTINGS PANEL ----
@@ -3199,11 +3576,15 @@
         const stBox = document.getElementById('settingsServerStatus');
         if (stBox && state.serverStatus) {
           const st = state.serverStatus;
+          const modelInfo = st.gemini_configured
+            ? (escHtml(st.gemini_model) + (st.gemini_fallback_model ? (' -> ' + escHtml(st.gemini_fallback_model)) : ''))
+            : 'Nonaktif';
           stBox.innerHTML =
             '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Bot Telegram</span><strong style="color:' + (st.telegram_configured ? 'var(--income)' : 'var(--warn)') + ';">' + (st.telegram_configured ? 'Terhubung (' + st.whitelist_count + ' ID)' : 'Belum diatur') + '</strong></div>' +
-            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Gemini Vision OCR</span><strong class="font-num">' + (st.gemini_configured ? escHtml(st.gemini_model) : 'Nonaktif') + '</strong></div>' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:var(--muted);">Gemini AI</span><strong class="font-num" style="text-align:right;">' + modelInfo + '</strong></div>' +
             '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Database SQLite</span><strong class="font-num">v' + (st.schema_version || 2) + ' | ' + Math.round((st.db_size_bytes || 0) / 1024) + ' KB</strong></div>' +
-            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Total Catatan / Struk</span><strong class="font-num">' + st.total_expenses + ' / ' + st.total_receipts + '</strong></div>';
+            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Total Catatan</span><strong class="font-num">' + st.total_expenses + ' transaksi</strong></div>' +
+            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Foto Struk</span><strong>Memori saja (tanpa simpan disk)</strong></div>';
         }
 
         const cycSel = document.getElementById('settingsCycleStartDay');
@@ -3603,7 +3984,7 @@
         const sign = tx.type === 'income' ? '+' : tx.type === 'transfer' ? '' : '-';
         const wDesc = tx.type === 'transfer' && tx.to_wallet_name ? (tx.wallet_name + ' -> ' + tx.to_wallet_name) : (tx.wallet_name || 'Kas Utama');
 
-        const receiptImg = tx.receipt_url
+        const receiptImg = (tx.receipt_path && tx.receipt_url)
           ? '<img class="detail-receipt-img" src="' + escHtml(API_BASE + tx.receipt_url) + '" alt="Bukti struk transaksi" />'
           : '';
 
@@ -4087,6 +4468,7 @@
         openBudgetModal, submitBudgetLimit, openWalletModal, submitWallet,
         deleteActiveWallet, exportCSV,
         saveCycleStartDay, openGuideModal,
+        toggleHeroDrawer, cycleHeroSparkMode, triggerHeroBarcodeScan,
         openPdfImportModal, openPdfImportModalFromSettings,
         handlePdfFilePicked, resetPdfImportStep, submitPdfParse,
         togglePdfItemCheck, selectPdfItems, updatePdfItemField, submitPdfBatchImport,

@@ -298,13 +298,17 @@ class TelegramReceiptBot:
 
         if cmd == "/status":
             stats = self.db.get_stats()
-            gemini_state = f"Aktif ({self.config.gemini_model})" if self.config.gemini_api_key else "Nonaktif (mode caption manual)"
+            gemini_state = (
+                f"Aktif ({self.config.gemini_model} -> {self.config.gemini_fallback_model})"
+                if self.config.gemini_api_key
+                else "Nonaktif (mode caption manual)"
+            )
             disk_free_mb = shutil.disk_usage(self.config.data_dir).free // (1024 * 1024)
             lines = [
-                "STATUS KAS RETRO",
+                "STATUS MAHIKA",
                 f"Gemini OCR     : {gemini_state}",
+                f"Mode Struk     : Memori saja (tanpa arsip disk)",
                 f"Total Catatan  : {stats['total_expenses']}",
-                f"Total Struk    : {stats['total_receipts']}",
                 f"Ukuran DB      : {stats['db_size_bytes'] // 1024} KB",
                 f"Ruang Disk Sisa: {disk_free_mb} MB",
             ]
@@ -322,9 +326,9 @@ class TelegramReceiptBot:
         caption: str,
     ) -> None:
         progress_id = self._send_message(chat_id, "Membaca foto struk...", reply_to=message_id)
+        raw_bytes = b""
         try:
-            raw_bytes, ext = self._download_file(file_id)
-            rel_path = self._save_receipt_image(raw_bytes, ext)
+            raw_bytes, _ = self._download_file(file_id)
             categories = self.db.list_categories()
             now_iso = datetime.now(self.config.tz).isoformat(timespec="seconds")
             parsed = extract_receipt_with_gemini(
@@ -334,6 +338,7 @@ class TelegramReceiptBot:
                 categories=categories,
                 api_key=self.config.gemini_api_key,
                 model=self.config.gemini_model,
+                fallback_model=self.config.gemini_fallback_model,
                 now_iso=now_iso,
             )
             expense = self.db.create_expense(
@@ -346,12 +351,14 @@ class TelegramReceiptBot:
                 source="telegram",
                 status=parsed["status"],
                 confidence=parsed["confidence"],
-                receipt_path=rel_path,
+                receipt_path="",
                 occurred_at=parsed["occurred_at"],
                 telegram_chat_id=chat_id,
                 telegram_message_id=message_id,
             )
             reply_text = self._format_expense_reply(expense, parsed.get("ocr_engine", ""))
+            if parsed.get("ocr_error") and parsed.get("amount_idr", 0) <= 0:
+                reply_text += f"\nInfo AI  : {parsed['ocr_error']}"
             markup = self._expense_keyboard(expense)
             if progress_id:
                 self._edit_message(chat_id, progress_id, reply_text, reply_markup=markup)
@@ -363,6 +370,9 @@ class TelegramReceiptBot:
                 self._edit_message(chat_id, progress_id, err_msg)
             else:
                 self._send_message(chat_id, err_msg, reply_to=message_id)
+        finally:
+            # Release receipt bytes immediately; never persist receipt photos to disk.
+            raw_bytes = b""
 
     def _handle_callback(self, callback: dict[str, Any]) -> None:
         cb_id = callback["id"]

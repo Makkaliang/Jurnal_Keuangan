@@ -18,6 +18,7 @@ from .auth import AuthManager
 from .config import Config, _normalize_origin
 from .db import FinanceDB
 from .receipt_ocr import (
+    GeminiTemporaryError,
     MAX_STATEMENT_PDF_BYTES,
     PdfPasswordRequiredError,
     extract_bank_statement_with_gemini,
@@ -238,18 +239,11 @@ class KasRetroHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
-    def _save_uploaded_receipt(self, img_bytes: bytes, mime_type: str) -> tuple[str, str, datetime]:
+    def _validate_receipt_image_in_memory(self, img_bytes: bytes, mime_type: str) -> tuple[str, datetime]:
         if not img_bytes or len(img_bytes) > MAX_UPLOAD_BYTES:
             raise ValueError("Ukuran foto struk harus antara 1 byte dan 12 MB.")
         clean_mime = mime_type.lower() if mime_type.lower() in EXT_MAP else "image/jpeg"
-        ext = EXT_MAP[clean_mime]
-        now = datetime.now(self.server.config.tz)
-        mkey = now.strftime("%Y-%m")
-        dest_dir = self.server.config.receipts_dir / mkey
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        fname = f"{now.strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(4)}{ext}"
-        (dest_dir / fname).write_bytes(img_bytes)
-        return f"{mkey}/{fname}", clean_mime, now
+        return clean_mime, datetime.now(self.server.config.tz)
 
     def _handle_receipt_file(self, rel_path: str) -> None:
         if not self._require_auth():
@@ -427,6 +421,7 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                     "telegram_configured": bool(cfg.telegram_bot_token),
                     "gemini_configured": bool(cfg.gemini_api_key),
                     "gemini_model": cfg.gemini_model,
+                    "gemini_fallback_model": cfg.gemini_fallback_model,
                     "whitelist_count": len(cfg.allowed_telegram_ids),
                     "timezone": f"UTC+{cfg.timezone_offset_hours}" if cfg.timezone_offset_hours >= 0 else f"UTC{cfg.timezone_offset_hours}",
                     **stats,
@@ -653,7 +648,7 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Data foto struk tidak valid."})
                 return
             try:
-                rel_path, clean_mime, now = self._save_uploaded_receipt(
+                clean_mime, now = self._validate_receipt_image_in_memory(
                     img_bytes, str(body.get("mime_type", "image/jpeg"))
                 )
             except ValueError as exc:
@@ -662,15 +657,19 @@ class KasRetroHandler(BaseHTTPRequestHandler):
 
             caption = str(body.get("caption", "")).strip()
             categories = self.server.db.list_categories(kind="expense")
-            parsed = extract_receipt_with_gemini(
-                image_bytes=img_bytes,
-                mime_type=clean_mime,
-                caption=caption,
-                categories=categories,
-                api_key=self.server.config.gemini_api_key,
-                model=self.server.config.gemini_model,
-                now_iso=now.isoformat(timespec="seconds"),
-            )
+            try:
+                parsed = extract_receipt_with_gemini(
+                    image_bytes=img_bytes,
+                    mime_type=clean_mime,
+                    caption=caption,
+                    categories=categories,
+                    api_key=self.server.config.gemini_api_key,
+                    model=self.server.config.gemini_model,
+                    fallback_model=self.server.config.gemini_fallback_model,
+                    now_iso=now.isoformat(timespec="seconds"),
+                )
+            finally:
+                img_bytes = b""
             created = self.server.db.create_expense(
                 amount_idr=parsed["amount_idr"],
                 merchant=parsed["merchant"],
@@ -681,7 +680,7 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                 source="manual",
                 status=parsed["status"],
                 confidence=parsed["confidence"],
-                receipt_path=rel_path,
+                receipt_path="",
                 occurred_at=parsed["occurred_at"],
                 wallet_id=body.get("wallet_id"),
             )
@@ -705,8 +704,9 @@ class KasRetroHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint tidak ditemukan."})
 
     def _handle_scan_receipt(self) -> None:
-        """Accepts multipart/form-data or JSON base64 image, saves receipt, runs Gemini OCR, returns preview JSON."""
+        """Accepts multipart/form-data or JSON base64 image, runs Gemini OCR strictly in memory (never saves to disk)."""
         ctype = self.headers.get("Content-Type", "")
+        img_bytes = b""
         try:
             if ctype.lower().startswith("multipart/form-data"):
                 raw = self._read_raw_body(MAX_JSON_BODY)
@@ -727,22 +727,33 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                 mime_type = str(body.get("mime_type", "image/jpeg") or "image/jpeg")
                 caption = str(body.get("caption", "") or "").strip()
 
-            rel_path, clean_mime, now = self._save_uploaded_receipt(img_bytes, mime_type)
+            clean_mime, now = self._validate_receipt_image_in_memory(img_bytes, mime_type)
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
 
         categories = self.server.db.list_categories(kind="expense")
         cat_name_map = {c["slug"]: c["name"] for c in categories}
-        parsed = extract_receipt_with_gemini(
-            image_bytes=img_bytes,
-            mime_type=clean_mime,
-            caption=caption,
-            categories=categories,
-            api_key=self.server.config.gemini_api_key,
-            model=self.server.config.gemini_model,
-            now_iso=now.isoformat(timespec="seconds"),
-        )
+        try:
+            parsed = extract_receipt_with_gemini(
+                image_bytes=img_bytes,
+                mime_type=clean_mime,
+                caption=caption,
+                categories=categories,
+                api_key=self.server.config.gemini_api_key,
+                model=self.server.config.gemini_model,
+                fallback_model=self.server.config.gemini_fallback_model,
+                now_iso=now.isoformat(timespec="seconds"),
+            )
+        finally:
+            img_bytes = b""
+
+        if parsed.get("ocr_error") and int(parsed.get("amount_idr") or 0) <= 0:
+            err_code = int(parsed.get("ocr_status_code") or HTTPStatus.SERVICE_UNAVAILABLE)
+            http_status = HTTPStatus.SERVICE_UNAVAILABLE if err_code in (429, 503, 504) else HTTPStatus.BAD_GATEWAY
+            self._send_json(http_status, {"error": parsed["ocr_error"]})
+            return
+
         cat_slug = parsed["category_slug"]
         cat_name = cat_name_map.get(cat_slug, "Lainnya")
         occ = parsed["occurred_at"]
@@ -762,9 +773,10 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                 "notes": parsed["notes"],
                 "confidence": parsed["confidence"],
                 "status": parsed["status"],
-                "receipt_path": rel_path,
-                "receipt_url": f"/api/receipts/{rel_path}",
+                "receipt_path": "",
+                "receipt_url": "",
                 "ocr_engine": parsed.get("ocr_engine", ""),
+                "model": parsed.get("model", ""),
             },
         )
 
@@ -819,6 +831,7 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                 categories=categories,
                 api_key=self.server.config.gemini_api_key,
                 model=self.server.config.gemini_model,
+                fallback_model=self.server.config.gemini_fallback_model,
                 tz_offset_hours=self.server.config.timezone_offset_hours,
                 password=password,
             )
@@ -830,6 +843,14 @@ class KasRetroHandler(BaseHTTPRequestHandler):
                     "message": "PDF terkunci password. Masukkan password e-statement lalu coba lagi.",
                 },
             )
+            return
+        except GeminiTemporaryError as exc:
+            http_status = (
+                HTTPStatus.SERVICE_UNAVAILABLE
+                if exc.status_code in (429, 503, 504)
+                else HTTPStatus.BAD_GATEWAY
+            )
+            self._send_json(http_status, {"error": str(exc)})
             return
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

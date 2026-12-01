@@ -50,10 +50,10 @@ Sistem pencatatan keuangan pribadi self-hosted yang menggabungkan **Dashboard We
 - Filter cepat berdasarkan tipe (`Pemasukan`, `Pengeluaran`, `Pindah Saldo`), dompet, kategori, dan status `Perlu Cek`.
 - Ketuk baris transaksi untuk melihat foto struk asli, rincian item hasil OCR, tombol konfirmasi, edit, atau hapus.
 
-### 5. Scan Struk AI (Web)
-- Klik **Scan AI** dari Aksi Cepat atau di dalam form Catat Transaksi.
-- Pilih foto struk dari kamera/galeri; server menjalankan Gemini Vision OCR dan mengisi merchant, nominal, kategori, tanggal, metode bayar, dan rincian item secara otomatis.
-- Periksa hasilnya di form lalu klik **Simpan Transaksi** untuk menyimpan dan menautkan foto struk.
+### 5. Scan Struk AI (Web, Tanpa Simpan Foto di Disk)
+- Klik **Scan AI** dari Aksi Cepat, ikon **Barcode** di kanan bawah Hero Card, atau di dalam form Catat Transaksi.
+- Pilih foto struk dari kamera/galeri; server menjalankan Gemini Vision OCR sepenuhnya **di memori** (tidak pernah menyimpan foto permanen ke `data/receipts/`) lalu mengisi merchant, nominal, kategori, tanggal, metode bayar, dan rincian item secara otomatis.
+- Dilengkapi auto-retry bertahap (`2s`, `4s`, `6s`) dan model cadangan (`GEMINI_FALLBACK_MODEL`) apabila API Gemini sedang sibuk (`503`/`429`/timeout).
 
 ### 6. Impor Mutasi Bank (PDF)
 - Tersedia lewat tombol **Impor PDF** di tab **Mutasi** maupun di panel **Pengaturan**.
@@ -165,6 +165,7 @@ Sistem pencatatan keuangan pribadi self-hosted yang menggabungkan **Dashboard We
    ALLOWED_TELEGRAM_IDS=<TELEGRAM_CHAT_ID>
    GEMINI_API_KEY=<GEMINI_API_KEY>
    GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_FALLBACK_MODEL=gemini-2.5-flash
    DEFAULT_BUDGET_IDR=5000000
    PUBLIC_BASE_URL=http://<VPS_IP>:8765
    ```

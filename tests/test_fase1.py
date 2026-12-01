@@ -435,11 +435,14 @@ class Fase1HTTPAPITests(unittest.TestCase):
         self.assertEqual(scan_data["category"], "Makan & Minum")
         self.assertEqual(scan_data["date"], "2026-12-01")
         self.assertEqual(len(scan_data["items"]), 1)
-        self.assertTrue((self.receipts_dir / scan_data["receipt_path"]).is_file())
+        self.assertEqual(scan_data["receipt_path"], "")
+        self.assertEqual(scan_data["receipt_url"], "")
+        # Policy: receipt photos must NOT be persisted to disk in data/receipts/.
+        self.assertEqual(list(self.receipts_dir.rglob("*")), [])
         # Confirm zero DB rows inserted during scan.
         self.assertEqual(self.db.get_stats()["total_expenses"], 0)
 
-        # 2) JSON base64 scan-receipt also works.
+        # 2) JSON base64 scan-receipt also works strictly in memory without disk writes.
         with patch("app.server.extract_receipt_with_gemini", return_value=fake_ocr):
             st, _, raw_b64 = self._req(
                 "POST",
@@ -449,6 +452,7 @@ class Fase1HTTPAPITests(unittest.TestCase):
             )
         self.assertEqual(st, 200)
         self.assertEqual(json.loads(raw_b64)["amount"], 78000)
+        self.assertEqual(list(self.receipts_dir.rglob("*")), [])
 
         # 3) Path traversal & non-existent receipt_path strictly rejected with 400.
         for bad_path in (
@@ -466,7 +470,7 @@ class Fase1HTTPAPITests(unittest.TestCase):
             )
             self.assertEqual(st, 400, f"Expected 400 for receipt_path={bad_path!r}")
 
-        # 4) Linking real scanned receipt_path succeeds and updates wallet & budgets & summary.
+        # 4) Saving scanned transaction with empty receipt_path updates wallet, budgets, and summary.
         self._req("PATCH", "/api/wallets/kas-utama", {"balance_idr": 500_000}, headers=auth_h)
         st, _, raw_tx = self._req(
             "POST",
@@ -486,7 +490,7 @@ class Fase1HTTPAPITests(unittest.TestCase):
         )
         self.assertEqual(st, 201)
         created = json.loads(raw_tx)["transaction"]
-        self.assertEqual(created["receipt_path"], scan_data["receipt_path"])
+        self.assertEqual(created["receipt_path"], "")
         self.assertEqual(json.loads(raw_tx)["wallet"]["balance_idr"], 422_000)
 
         # Budgets PATCH & GET.
@@ -511,11 +515,11 @@ class Fase1HTTPAPITests(unittest.TestCase):
         self.assertEqual(sdata["total_balance_idr"], 422_000)
         self.assertEqual(len(sdata["cashflow_6m"]), 6)
 
-        # Deleting transaction restores wallet balance and removes receipt file.
+        # Deleting transaction restores wallet balance with zero leftover files.
         st, _, _ = self._req("DELETE", f"/api/transactions/{created['id']}", headers=auth_h)
         self.assertEqual(st, 200)
         self.assertEqual(self.db.get_wallet("kas-utama")["balance_idr"], 500_000)
-        self.assertFalse((self.receipts_dir / scan_data["receipt_path"]).exists())
+        self.assertEqual(list(self.receipts_dir.rglob("*")), [])
 
     def test_http_transfers_transaction_filters_and_patch_validation(self) -> None:
         token, _ = self._login()
