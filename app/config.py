@@ -4,6 +4,10 @@ from dataclasses import dataclass
 from datetime import timedelta, timezone
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
+
+
+DEFAULT_CORS_ORIGINS = "https://makkaliang.github.io"
 
 
 def _read_env_file(env_path: Path) -> dict[str, str]:
@@ -52,18 +56,42 @@ def _parse_int_set(raw: str) -> frozenset[int]:
     return frozenset(items)
 
 
+def _normalize_origin(raw: str) -> str:
+    text = (raw or "").strip().rstrip("/")
+    if not text or text == "*":
+        return ""
+    parts = urlsplit(text)
+    if parts.scheme in ("http", "https") and parts.netloc:
+        return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
+    return ""
+
+
+def _parse_origin_tuple(raw: str) -> tuple[str, ...]:
+    origins: list[str] = []
+    seen: set[str] = set()
+    for part in (raw or "").split(","):
+        norm = _normalize_origin(part)
+        if norm and norm not in seen:
+            seen.add(norm)
+            origins.append(norm)
+    return tuple(origins)
+
+
 @dataclass(frozen=True)
 class Config:
     base_dir: Path
     web_dir: Path
     data_dir: Path
     receipts_dir: Path
+    backups_dir: Path
     db_path: Path
     sessions_path: Path
     offset_path: Path
     host: str
     port: int
     dashboard_pin: str
+    api_bearer_token: str
+    cors_allowed_origins: tuple[str, ...]
     telegram_bot_token: str
     allowed_telegram_ids: frozenset[int]
     gemini_api_key: str
@@ -93,20 +121,27 @@ def load_config(base_dir: Path | None = None) -> Config:
         data_dir = (root / data_dir).resolve()
 
     receipts_dir = data_dir / "receipts"
+    backups_dir = data_dir / "backups"
     data_dir.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
+    backups_dir.mkdir(parents=True, exist_ok=True)
+
+    cors_raw = get("CORS_ALLOWED_ORIGINS", DEFAULT_CORS_ORIGINS)
 
     return Config(
         base_dir=root,
         web_dir=root / "web",
         data_dir=data_dir,
         receipts_dir=receipts_dir,
+        backups_dir=backups_dir,
         db_path=data_dir / "kas_retro.db",
         sessions_path=data_dir / "sessions.json",
         offset_path=data_dir / "tg_offset.txt",
         host=get("HOST", "127.0.0.1"),
         port=_parse_int(get("PORT", "8787"), 8787),
         dashboard_pin=get("DASHBOARD_PIN", ""),
+        api_bearer_token=get("API_BEARER_TOKEN", ""),
+        cors_allowed_origins=_parse_origin_tuple(cors_raw),
         telegram_bot_token=get("TELEGRAM_BOT_TOKEN", ""),
         allowed_telegram_ids=_parse_int_set(get("ALLOWED_TELEGRAM_IDS", "")),
         gemini_api_key=get("GEMINI_API_KEY", ""),

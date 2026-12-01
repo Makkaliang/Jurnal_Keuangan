@@ -18,8 +18,18 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = load_config()
-    db = FinanceDB(cfg.db_path, default_budget_idr=cfg.default_budget_idr, tz_hours=cfg.timezone_offset_hours)
-    auth = AuthManager(cfg.dashboard_pin, cfg.sessions_path, cookie_secure=cfg.cookie_secure)
+    db = FinanceDB(
+        cfg.db_path,
+        default_budget_idr=cfg.default_budget_idr,
+        tz_hours=cfg.timezone_offset_hours,
+        backups_dir=cfg.backups_dir,
+    )
+    auth = AuthManager(
+        cfg.dashboard_pin,
+        cfg.sessions_path,
+        cookie_secure=cfg.cookie_secure,
+        static_bearer_token=cfg.api_bearer_token,
+    )
     server = create_server(cfg, db, auth)
 
     bot: TelegramReceiptBot | None = None

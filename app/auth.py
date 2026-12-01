@@ -1,4 +1,4 @@
-"""Fail-closed PIN authentication, lockout protection, and HttpOnly session store."""
+"""Fail-closed PIN authentication, Bearer token support, lockout protection, and session store."""
 
 import hmac
 from http.cookies import SimpleCookie
@@ -21,10 +21,17 @@ GLOBAL_LOCK_SEC = 3600
 
 
 class AuthManager:
-    """Manages PIN verification, brute-force lockouts, and persistent session tokens."""
+    """Manages PIN verification, brute-force lockouts, and persistent Cookie/Bearer session tokens."""
 
-    def __init__(self, pin: str, sessions_path: Path, cookie_secure: bool = False) -> None:
+    def __init__(
+        self,
+        pin: str,
+        sessions_path: Path,
+        cookie_secure: bool = False,
+        static_bearer_token: str = "",
+    ) -> None:
         self.pin = (pin or "").strip()
+        self.static_bearer_token = (static_bearer_token or "").strip()
         self.sessions_path = Path(sessions_path)
         self.sessions_path.parent.mkdir(parents=True, exist_ok=True)
         self.cookie_secure = bool(cookie_secure)
@@ -37,6 +44,10 @@ class AuthManager:
     @property
     def pin_set(self) -> bool:
         return len(self.pin) >= 6
+
+    @property
+    def static_token_set(self) -> bool:
+        return len(self.static_bearer_token) >= 16
 
     def _load_sessions(self) -> dict[str, float]:
         if not self.sessions_path.is_file():
@@ -80,10 +91,16 @@ class AuthManager:
         morsel = jar.get(SESSION_COOKIE_NAME)
         return morsel.value if morsel else ""
 
-    def is_authenticated(self, cookie_header: str) -> bool:
-        if not self.pin_set:
-            return False
-        token = self.extract_token(cookie_header)
+    def extract_bearer_token(self, auth_header: str) -> str:
+        raw = (auth_header or "").strip()
+        if not raw:
+            return ""
+        scheme, _, value = raw.partition(" ")
+        if scheme.lower() != "bearer":
+            return ""
+        return value.strip()
+
+    def _is_valid_session_token(self, token: str) -> bool:
         if not token:
             return False
         with self._lock:
@@ -95,6 +112,24 @@ class AuthManager:
                 self._save_sessions()
                 return False
             return True
+
+    def is_authenticated(self, cookie_header: str = "", auth_header: str = "") -> bool:
+        if not self.pin_set and not self.static_token_set:
+            return False
+
+        bearer = self.extract_bearer_token(auth_header)
+        if bearer:
+            if self.static_token_set and hmac.compare_digest(bearer, self.static_bearer_token):
+                return True
+            if self.pin_set and self._is_valid_session_token(bearer):
+                return True
+
+        if self.pin_set:
+            cookie_tok = self.extract_token(cookie_header)
+            if cookie_tok and self._is_valid_session_token(cookie_tok):
+                return True
+
+        return False
 
     def login(self, candidate_pin: str, client_ip: str) -> tuple[bool, str, str | None]:
         """Returns (ok, error_message, session_token)."""
@@ -136,13 +171,18 @@ class AuthManager:
             sisa = max(0, int(IP_MAX_FAIL - count))
             return False, f"PIN salah. Sisa percobaan sebelum kunci sementara: {sisa}.", None
 
-    def logout(self, cookie_header: str) -> None:
-        token = self.extract_token(cookie_header)
-        if not token:
-            return
+    def logout(self, cookie_header: str = "", auth_header: str = "") -> None:
+        tokens = [
+            self.extract_token(cookie_header),
+            self.extract_bearer_token(auth_header),
+        ]
+        removed = False
         with self._lock:
-            if token in self._sessions:
-                self._sessions.pop(token, None)
+            for tok in tokens:
+                if tok and tok in self._sessions:
+                    self._sessions.pop(tok, None)
+                    removed = True
+            if removed:
                 self._save_sessions()
 
     def build_set_cookie(self, token: str, is_https: bool = False) -> str:

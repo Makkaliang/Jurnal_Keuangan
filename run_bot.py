@@ -10,7 +10,12 @@ from app.telegram_bot import TelegramReceiptBot
 
 def main() -> int:
     cfg = load_config()
-    db = FinanceDB(cfg.db_path, default_budget_idr=cfg.default_budget_idr, tz_hours=cfg.timezone_offset_hours)
+    db = FinanceDB(
+        cfg.db_path,
+        default_budget_idr=cfg.default_budget_idr,
+        tz_hours=cfg.timezone_offset_hours,
+        backups_dir=cfg.backups_dir,
+    )
     bot = TelegramReceiptBot(cfg, db)
 
     def _shutdown(_signum: int, _frame: object) -> None:
