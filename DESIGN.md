@@ -1,82 +1,51 @@
-# DESIGN.md | KAS RETRO
+# DESIGN.md | Mahika Dashboard Keuangan Pribadi
 
-## 0. Locked Product Decisions (R-31 & Terminal Taste Dials)
+## 0. Locked Product Decisions
 
-- **Design Read**: Reading this as: Personal finance ledger and Telegram receipt archive web app for a solo VPS owner, in a 1980s Indonesian Paper Accounting Ledger + Retro Amber CRT dark mode style, dial ENERGY 2 / RHYTHM 2 / MOTION 1.
-- **Terminal Taste Dials**:
-  - **Density**: `8 / 10` (Cockpit Dense with 4px/8px seams; unified 3-column summary strip and 5-column ledger table maximize scannable rows above the fold while holding `>= 44px` touch targets on mobile/coarse pointers).
-  - **Variance**: `5 / 10` (Columnar Bookkeeping Desk: single cohesive "Pita Neraca Bulanan" summary strip, single-row toolbar with progressive `<details>` filters, and 5-column ledger table, rather than oversized hero blocks or 4 identical stat cards).
-  - **Motion**: `1 / 10` (Functional hover/active press and focus outline only; zero perpetual shimmer, pulse, or float loops; full fallback under `prefers-reduced-motion: reduce`).
+- **Design Read**: Executive personal finance web app, multi-wallet ledger, Telegram receipt logger, and AI bank-statement PDF importer for a solo VPS owner, crafted in a calm, high-contrast **Mahika Signature** (Navy & Amber Gold) solid-surface style with zero gradients and zero retro gimmicks.
+- **Core Product Architecture**:
+  - **9 Studio Warna Palettes (18 Views)**: `Mahika Signature` (default primary), `Nordic Sage`, `Dusk Slate`, `Mocha Velvet`, `Dusty Lavender`, `Oceanic Mist`, `Matcha & Clay`, `Rosewood Pearl`, and `Midnight Denim`, each calibrated for **Soft Dark** and **Soft Light**.
+  - **Payday Cycle**: Default `cycle_start_day = 25` (`1..28` configurable in Settings), driving Overview, Ledger, Budgets, 6-Cycle Cashflow, Daily Safe Quota, CSV Export, and Telegram `/bulan` + `/rekap`.
+  - **No-Disk Receipt & PDF Policy**: Receipt photos and bank statement PDFs are processed strictly in memory; no receipt archive gallery or permanent photo files in `data/receipts/`.
+  - **Manual-Only User Guide**: Usage guide lives strictly behind a manual button in Settings (`#guideModal`); never show auto-popups or banners inside transaction input forms.
 
-| Decision | Choice | One-Line Reason (R-31) |
+| Decision | Choice | One-Line Reason |
 | :--- | :--- | :--- |
-| **Color System** | Warm 1980s paper ledger (`#F3EDE0`/`#FAF7F0`) + Vermilion stamp (`#A8321A`) in Light; Amber CRT (`#14120F`/`#1D1A15`) + P3 Amber (`#F0A030`) in Dark | Physical accounting books reduce daytime glare while phosphor amber CRT matches solo night-time VPS monitoring with zero generic blue-purple AI gradients. |
-| **Typography** | `IBM Plex Serif` (headings/mastheads), `IBM Plex Sans` (UI controls/labels), `IBM Plex Mono` with `tabular-nums` (IDR amounts, timestamps, receipt slips) | Serif ledger titles anchor the 1980s bookkeeping identity, sans-serif keeps form controls legible, and tabular monospace aligns Rupiah columns vertically. |
-| **Layout** | Compact `54px` masthead with underline nav + 3-column "Pita Neraca Bulanan" summary strip + slim toolbar with `<details>` secondary filters + 5-column ledger | Puts the real transaction rows immediately above the fold on desktop and collapses cleanly into 3-band voucher slips on mobile (`content-first-noise-reduction`). |
-| **Spacing & Shape** | `2px` architectural radius on cards/buttons/inputs, `0px` table cells, `4px` modals; `3px solid var(--accent)` top ledger binding and 10-segment budget register bar | Sharp rectilinear geometry echoes ruled accounting books and mechanical calculators while avoiding uniform AI pill shapes (`R-11`). |
-| **Elevation** | Flat bordered surfaces with hard mechanical offset shadow (`3px 3px 0`) strictly on primary `+ Catat` CTA, receipt cards, and open modals | Crisp zero-blur mechanical shadows reserve elevation for primary actions and overlays so `+ Catat` remains the single clear accent (`R-12`, Part 3). |
-| **Icons** | Custom sharp inline SVG glyphs (`stroke-width="1.8"`, `stroke-linecap="square"`, `stroke-linejoin="miter"`, `aria-hidden="true"`) | Matches the crisp mechanical ink aesthetic and eliminates OS emoji clutter and generic thin-stroke rounded icon tells (`R-04`). |
-| **Cards & Feeds** | Real SQLite-backed monthly strip, category proportions, receipt archive cards, and ledger rows only; zero fabricated metrics | Empty first-run state shows `Rp 0` and concrete Telegram/manual onboarding instructions so numbers are always verifiable (`R-17`, `R-38`). |
+| **Color System** | 100% solid surfaces (zero gradients). Signature Soft Dark: Navy `#0F172A`/`#18233C`, Hero `#293568`, Gold `#E8AB47`; Soft Light: Warm Ivory `#F8F4EC`/`#FFFDF9`, Hero `#293568`, Ochre `#C98A2C` | Matches the official Mahika wallet-M logo assets across both modes while maintaining WCAG AA contrast without AI purple-gradient slop. |
+| **Typography** | `Plus Jakarta Sans` (UI & headings) + `JetBrains Mono` with `tabular-nums` (IDR balances, dates, quota figures) | Keeps Indonesian UI copy clean and modern while aligning Rupiah numerals vertically. |
+| **Hero Card** | **Opsi 09 (Luxury Financial Pass)**: Navy top band + flowing gold 6-cycle sparkline with pulsing emerald dot + ticket-tear notches inheriting `var(--bg)` + expandable 3-column stub + daily quota bar + barcode AI scan button | Anchors total net balance, cycle range, daily safe spend, and quick AI scan in a single signature focal card. |
+| **Brand Assets** | Official adaptive dark/light PNGs served publicly at `/assets/*`, `/favicon.ico`, and `/manifest.json` (`logo-master*` on Login PIN, `logo-mark*` on Mobile Header, `logo-horizontal*` on Desktop Sidebar) | Guarantees crisp branding on the Login gate, browser tabs, and mobile Home Screen without auth blocks. |
+| **Navigation** | Desktop `264px` fixed sidebar (`Beranda`, `Mutasi`, `Anggaran`, `Dompet`); Mobile 5-slot floating dock with center `+` FAB | Keeps primary flows one tap away on phones and scannable on desktop without crowding. |
+| **Icons** | Custom inline SVG icons with uniform stroke/round geometry and `aria-hidden="true"`; zero decorative OS emojis | Eliminates visual noise and cross-platform emoji inconsistency. |
+| **Motion** | Purposeful transitions (`transform`, `opacity`, SVG `stroke-dashoffset` sparkline, balance count-up on value change, barcode laser on scan tap); zero page-fade blink on drawer/sparkline toggles; strict `prefers-reduced-motion` fallback | Adds tactile life to key financial moments without distracting from active figures. |
 
 ---
 
-## 1. Visual Theme & Atmosphere
+## 1. Mahika Signature Color Tokens (100% Solid)
 
-**KAS RETRO** feels like an Indonesian 1980s bookkeeping desk paired with a monochrome-amber phosphor terminal at night:
-- **Light Mode (Buku Kas 1980)**: Warm aged ledger paper (`#F3EDE0`), crisp cream voucher sheets (`#FAF7F0`), carbon-ink typography (`#1F1B16`), and vermilion rubber-stamp accents (`#A8321A`).
-- **Dark Mode (Retro Amber CRT)**: Deep warm charcoal phosphor casing (`#14120F`), recessed monitor glass (`#1D1A15`), warm amber-cream text (`#F5E6C8`), and glowing-free P3 amber highlights (`#F0A030`).
-
----
-
-## 2. Color Palette & Functional Roles (WCAG AA Verified)
-
-All color pairings below were computed with the WCAG 2.x relative luminance formula (`0` failures across all 38 surface/text/border pairs). Implemented via CSS `light-dark()` controlled by `<meta name="color-scheme" content="light dark">`.
-
-| Token | Light Mode | Dark Mode | Functional Role | Verified Contrast Highlights |
-| :--- | :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `#F3EDE0` | `#14120F` | Page desk background | Base canvas |
-| `--bg-surface` | `#FAF7F0` | `#1D1A15` | Ledger panels, table, modals | Elevated voucher sheet |
-| `--bg-elevated` | `#EFE7D6` | `#28231C` | Table headers, filter bars, recessed slips | Secondary container |
-| `--text-primary` | `#1F1B16` | `#F5E6C8` | Headings, IDR amounts, primary copy | Light: `16.00:1` / Dark: `14.07:1` on surface |
-| `--text-muted` | `#595146` | `#B9A88D` | Timestamps, hints, secondary labels | Light: `7.30:1` / Dark: `7.47:1` on surface |
-| `--border-strong` | `#3A332A` | `#D8B884` | Ledger rules, mechanical shadows, active frames | Light: `11.64:1` / Dark: `9.17:1` on surface |
-| `--border-subtle` | `#8C8273` | `#7A6C57` | Grid rules, input borders, dashed dividers | Light: `3.53:1` / Dark: `3.39:1` on surface |
-| `--accent` | `#A8321A` | `#F0A030` | Primary `+ Catat` CTA, active underline, focus rings | Light: `6.26:1` / Dark: `8.07:1` on surface |
-| `--accent-ink` | `#FAF7F0` | `#14120F` | Text inside `--accent` buttons | Light: `6.26:1` / Dark: `8.70:1` |
-| `--pos` / `--pos-bg` | `#1B5E3A` / `#E1EFE6` | `#6EE09B` / `#172E21` | Confirmed status, under-budget health | Light: `6.53:1` / Dark: `8.83:1` on badge bg |
-| `--neg` / `--neg-bg` | `#A82419` / `#F7E2DF` | `#FF7E6B` / `#341A17` | Validation errors, over-budget, delete | Light: `5.76:1` / Dark: `6.47:1` on badge bg |
-| `--warn` / `--warn-bg` | `#7A4F00` / `#F5E9CC` | `#F5C451` / `#312611` | Needs review OCR stamp, near-limit budget | Light: `5.91:1` / Dark: `9.11:1` on badge bg |
+| Token | Soft Dark | Soft Light | Functional Role |
+| :--- | :--- | :--- | :--- |
+| `--bg` | `#0F172A` | `#F8F4EC` | Page canvas & Hero Card ticket-tear notch cutout |
+| `--surface` | `#18233C` | `#FFFDF9` | Cards, Hero stub, modals, sidebar, dock |
+| `--elevated` | `#202E4F` | `#F1EAD9` | Recessed inputs, filter chips, drawer panels |
+| `--border` | `#28375A` | `#E8DEC8` | Hairlines, ticket perforation divider, outlines |
+| `--hero` | `#293568` | `#293568` | Hero Card top band, active nav, primary dark container |
+| `--hero-sub` | `#1E2852` | `#1E2852` | Nested pills & sparkline frame inside Hero top band |
+| `--accent` | `#E8AB47` | `#C98A2C` | Primary CTA fill, flowing gold sparkline, active focus ring |
+| `--accent-text` | `#141B2D` | `#17223B` | High-contrast ink on `--accent` buttons (`>= 4.5:1` WCAG AA) |
+| `--highlight` | `#F6E4C3` | `#F6E4C3` | Soft gold highlights & Hero delta pill text |
+| `--text` | `#F4F1EA` | `#17223B` | Primary typography on `--surface` |
+| `--muted` | `#A7B4CE` | `#5C6784` | Secondary labels & metadata |
+| `--income` | `#6EE7B7` | `#2F855A` | Positive cashflow & investment values on cards |
+| `--expense` | `#F28B82` | `#C85A53` | Outflows, overbudget alerts, destructive actions |
+| `--hero-income` | `#6EE7B7` | `#6EE7B7` | Legible positive indicators inside dark `--hero` in BOTH modes |
+| `--hero-expense` | `#F28B82` | `#F28B82` | Legible negative indicators inside dark `--hero` in BOTH modes |
 
 ---
 
-## 3. Typography, Elevation & Interaction States
+## 2. Responsive & QA Contracts
 
-- **Display / Headings**: `'IBM Plex Serif', Georgia, 'Times New Roman', serif`, bold (`700`), crisp tight measure (`-0.01em`).
-- **UI Body & Controls**: `'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif`, base `15px`–`16px`, line-height `1.45`.
-- **Telemetry & Monetary Values**: `'IBM Plex Mono', Consolas, 'Courier New', monospace`, mandatory `font-variant-numeric: tabular-nums`.
-- **Radii & Shadows**: `2px` on cards/buttons/inputs, `0px` on table cells, `4px` on `<dialog>` modals. Hard mechanical shadow (`3px 3px 0 var(--border-strong)`) reserved strictly for primary CTAs, receipt cards, and open modals.
-- **Cursor, Focus & Validation**: Base-layer `cursor: pointer` (`R-39`); `2px solid var(--accent)` `:focus-visible`; format hints above inputs; deferred `:user-invalid` + `aria-invalid` + polite live region announcements; explicit Loading, Error, First-Run Empty, and Filtered-Empty states (`R-27`).
-- **Modals**: Native `<dialog closedby="any">` via `showModal()` with Safari click-outside fallback and `overscroll-behavior: contain` on both `dialog:modal` and `dialog::backdrop`.
-
----
-
-## 4. Layout & Responsive Breakpoints
-
-1. **Mobile (`< 640px`, tested at `360x800` and `390x844`)**:
-   - Non-sticky 2-row masthead (`<= 108px`); fixed `54px` Bottom Dock (`< 7%` of viewport) reserving `env(safe-area-inset-bottom)`.
-   - Summary strip stacks into 3 tight horizontal bands; ledger table transforms via `@container (width < 680px)` into compact 3-band voucher slips (`~140px` tall).
-   - All buttons, selects, and inputs `>= 44px` height/width with `>= 8px` gaps; `touch-action: manipulation`.
-2. **Tablet (`640px` to `1023px`, tested at `768x1024`)**:
-   - Single-row top nav (`54px`) + 2-column summary strip (Total + Budget on top, Pos Terbesar spanning full width below).
-3. **Desktop (`>= 1024px`, tested at `1280x800`)**:
-   - Single `54px` masthead, `<= 165px` 3-column summary strip, single-row toolbar with `<details>` secondary filters, and 5-column sticky-header ledger table immediately visible above the fold.
-
----
-
-## 5. Explicit Anti-Patterns (Forbidden)
-
-- Zero em dashes (U+2014) anywhere in UI copy, documentation, or code (`R-02`).
-- Zero OS emojis in headings, buttons, badges, or code comments (`R-04`).
-- Zero purple-blue gradients, radial orbs, glassmorphism stacks, or perpetual pulse/bounce animations (`R-01`, `R-10`, `R-19`).
-- Zero fabricated numbers, dummy transactions, or unverified claims (`R-17`, `R-36`, `R-38`).
-- Zero horizontal page overflow (`scrollWidth <= innerWidth`) at `360px`, `390px`, `768px`, `1280px`, and 200% zoom (`R-03`).
+- **Mobile (`<= 767px`)**: Hide `.brand-sub` header subtitle so period selector pill (`Des 2026`), refresh, and settings icons never collide; keep `.main-content` top padding `>= 22px` and `scroll-padding-top: 76px` so tab headings (`Daftar Dompet & Rekening`, `Buku Mutasi`) never clip beneath the sticky header.
+- **KPI Grid Adaptation**: When `needs_review_count === 0`, omit the review card completely and switch to `.kpi-grid-3` (3 equal columns on desktop; 2+1 full-span balanced layout on mobile).
+- **CSS Invariants**: Always retain `[hidden] { display: none !important; }` and verify positioned modifiers (e.g. `.auth-card .auth-theme-toggle`) win over base icon utility classes.
+- **Visual QA Gate**: Render authenticated & unauthenticated states in headless Chromium/Edge across Mobile & Desktop in both Soft Dark and Soft Light before deploying changes.
